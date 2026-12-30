@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "objective": "Remove the highest-severity architecture defect in the provider package without regressing acceptance, reuse, tests or architecture findings, and keep the verification helper local and testable.",
+  "baseline": {
+    "tasks_passed": 2,
+    "tasks_total": 2,
+    "architecture_penalty": 10,
+    "median_duration_ms": 646.67
+  },
+  "tasks": [
+    {
+      "id": "PROV-001",
+      "title": "Break the eager provider package re-export cycle",
+      "rationale": "arm.providers is the only high-severity finding: its __init__ eagerly imports every provider implementation while those modules import the package, producing a cyclic component of six modules and also pushing the package over the fan-out threshold. Lazy public re-exports remove the eager dependency without changing the public provider interface.",
+      "priority": "high",
+      "dependencies": [],
+      "status": "completed",
+      "acceptance_criteria": [
+        "inspect_architecture on the candidate has no dependency_cycle:arm.providers and no high_fan_out:arm.providers finding.",
+        "No named architecture finding is introduced and the weighted penalty does not exceed the baseline of 10.",
+        "Importing arm.providers does not eagerly load dry_run, gemini, opencode or registry_provider, while public names and submodule imports still resolve.",
+        "The new regression test file exercises both the lazy provider behavior and the architecture check tool, and runs offline."
+      ],
+      "evidence": [
+        "arm/providers/__init__.py",
+        "arm/agent_tools/architecture_check.py",
+        "tests/test_architecture_check.py"
+      ]
+    },
+    {
+      "id": "TOOL-001",
+      "title": "Add an offline architecture finding comparison tool",
+      "rationale": "The benchmark exposes named finding identities but there was no local helper to compare two repository trees directly or reject introduced findings while checking penalty movement. The helper supports verifying this change and future structural work; the tool itself is not claimed to change any benchmark number.",
+      "priority": "medium",
+      "dependencies": [
+        "PROV-001"
+      ],
+      "status": "completed",
+      "acceptance_criteria": [
+        "arm/agent_tools/architecture_check.py reports stable code:module finding identities, weighted penalty, resolved/introduced findings and a no_worse result.",
+        "Its command line prints JSON and exits non-zero when a candidate introduces a finding or raises the penalty.",
+        "tests/test_architecture_check.py imports the tool, asserts on its behavior, covers both temporary trees and the CLI, and passes under the candidate test suite.",
+        "The tool uses only the local architecture inspector and performs no network or filesystem writes outside temporary test directories."
+      ],
+      "evidence": [
+        "arm/agent_tools/architecture_check.py",
+        "tests/test_architecture_check.py"
+      ]
+    }
+  ],
+  "agent_instructions": [
+    "This plan replaces the seed backlog with the defects and tooling the inspected evidence actually justifies.",
+    "Measure a structural change by named findings disappearing with no new findings, not by moving or hiding the graph.",
+    "Keep the new tool offline and verify it with a new test that imports and exercises it.",
+    "Do not claim benchmark or test execution results that were not observed."
+  ]
+}

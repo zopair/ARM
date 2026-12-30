@@ -1,0 +1,24 @@
+{
+  "id": "008-merge-payroll-sheets",
+  "type": "merge",
+  "command": "Merge the rates, attendance and advances sheets of the November payroll run into one statement, one row per employee, with the gross, the advances taken and the net to pay.",
+  "acceptance": {
+    "input": {"path": "fixtures/trials/008-payroll-merge/three-sheets.txt", "format": "text/plain"},
+    "output": {"path": "payroll-statement.csv", "format": "text/csv"},
+    "expected": {"path": "fixtures/trials/008-payroll-merge/statement.expected.csv"},
+    "success": [
+      "the file starts with the header line employee_id,name,days,hours,gross,advances,net",
+      "there is one row for every employee id that appears in any of the three sheets, so an employee with advances but no attendance row is still paid a row",
+      "an employee with no attendance row has 0 days and 0.0 hours, and an employee with no advances row has 0.00 advances",
+      "gross is hours × day rate ÷ 8, rounded half up to two decimals",
+      "net is gross minus advances, with two decimals",
+      "days is a whole number, hours one decimal, money two decimals and no thousands separator",
+      "rows are sorted by employee id ascending, the name comes from the rates sheet, and the file holds four rows and ends with one newline"
+    ]
+  },
+  "need": {
+    "capability": "merge several spreadsheets into one report",
+    "keywords": ["merge", "join", "sheets", "spreadsheets", "payroll", "report", "outer join", "totals"],
+    "params": {"key": "employee_id", "join": "outer", "sheets": ["rates", "attendance", "advances"], "hours_per_day": 8, "rounding": "half_up"}
+  }
+}

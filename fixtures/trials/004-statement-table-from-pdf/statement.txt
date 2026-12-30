@@ -1,0 +1,17 @@
+NILE SUPPLIES CO.
+Statement of account - November 2026
+
+Account: SALAM-0142                     Issued: 2026-12-01
+
+Date         Description                                        Debit     Credit     Balance
+2026-11-02   Opening balance                                                       12,400.00
+2026-11-05   Invoice 4471 - cartons 60x40                    3,250.00              15,650.00
+2026-11-09   Payment received - bank transfer                           5,000.00   10,650.00
+2026-11-14   Invoice 4488 - shrink film, pallet wrap         1,875.50              12,525.50
+             and strapping tape
+2026-11-14   Delivery to Ismailia warehouse                    250.00              12,775.50
+2026-11-21   Credit note 112 - damaged cartons                            420.00   12,355.50
+2026-11-28   Invoice 4502 - labels and tape                  2,140.00              14,495.50
+
+Totals                                                       7,515.50   5,420.00
+End of statement

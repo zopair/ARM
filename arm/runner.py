@@ -84,6 +84,17 @@ def _pieces(text: str, count: int = SPLIT_PIECES):
     return ["".join(lines[start:start + size]) for start in range(0, len(lines), size)]
 
 
+def _gate_record(gate_results) -> dict:
+    """The attempt record's three gate fields, from a list of gate results."""
+    statuses = {gate["gate"]: (gates_mod.PASSED if gate["passed"] else gates_mod.FAILED)
+                for gate in gate_results}
+    return {
+        "ruff": statuses.get("ruff", gates_mod.NOT_RUN),
+        "bandit": statuses.get("bandit", gates_mod.NOT_RUN),
+        "isolation": statuses.get("test", gates_mod.NOT_RUN),
+    }
+
+
 def _write_candidate(run_dir: Path, attempt_no: int, build) -> Path:
     path = run_dir / "candidate" / f"attempt-{attempt_no}" / f"{build.name}.py"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -199,16 +210,26 @@ class _Run:
         self._log("test", tool=build.name, source="built", **gates["test"].to_dict())
         self.state["build"], self.state["gates"] = build, gates
         self.record["tool"], self.record["source"] = build.name, "built"
-        statuses = {gate["gate"]: (gates_mod.PASSED if gate["passed"] else gates_mod.FAILED)
-                    for gate in gates["gates"]}
-        self.record["gates"] = {
-            "ruff": statuses.get("ruff", gates_mod.NOT_RUN),
-            "bandit": statuses.get("bandit", gates_mod.NOT_RUN),
-            "isolation": statuses.get("test", gates_mod.NOT_RUN),
-        }
+        self.record["gates"] = _gate_record(gates["gates"])
         return gates
 
     # -- routes ----------------------------------------------------------
+    def _record_library_gates(self, hit, test) -> None:
+        """Put the library route's gates in the attempt record.
+
+        The library route runs the isolation test only: the tool was gated when
+        it was promoted, and a reuse is not a promotion. The test's own result is
+        recorded as the isolation gate, and ruff and bandit are recorded as a
+        view of the reused file (`gates.code_gates` never decides anything), so a
+        passed task never reports its gates as not run.
+        """
+        code = gates_mod.code_gates(hit.path)
+        self.record["gates"] = {
+            "ruff": code["ruff"],
+            "bandit": code["bandit"],
+            "isolation": gates_mod.PASSED if test.passed else gates_mod.FAILED,
+        }
+
     def route_library(self):
         if not self.hits:
             return {"passed": False, "reason": "the library has no tool for this gap"}
@@ -217,6 +238,7 @@ class _Run:
                                     params=self.task.need["params"], input_text=self.input_text,
                                     expected_text=self.expected_text, timeout=self.timeout)
         self._log("test", tool=hit.name, source="library", **test.to_dict())
+        self._record_library_gates(hit, test)
         if not test.passed:
             self._log("refused", tool=hit.name, source="library",
                       reason="library tool failed its isolation test, so it was not used")
@@ -547,6 +569,8 @@ def run_task(task_path, root=None, provider=None, timeout=20, source_search=None
     provider = provider or DryRunProvider()
     if hasattr(provider, "start_task"):
         provider.start_task(task.id)
+    if hasattr(provider, "attach"):
+        provider.attach(task.id, log)
     if hasattr(provider, "reserve_calls"):
         # the reduced route is the one that still delivers something, so it keeps a call
         provider.reserve_calls(1)

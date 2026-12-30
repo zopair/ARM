@@ -1,0 +1,1 @@
+{"candidates": [{"content": {"parts": [{"text": "{\"path\": \"strip_blank_lines.py\", \"contents\": \"def run(text, params=None):\\n    lines = [line for line in text.splitlines() if line.strip()]\\n    return {\\\"output\\\": \\\"\\\\n\\\".join(lines)}\\n\"}"}]}, "finishReason": "STOP"}], "usageMetadata": {"promptTokenCount": 130, "candidatesTokenCount": 90}}

@@ -104,6 +104,38 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(result["resolved_architecture_findings"], ["large_module:arm.runner"])
         self.assertEqual(result["introduced_architecture_findings"], ["high_fan_out:arm.cli"])
 
+    def test_a_new_finding_is_rejected_even_when_the_penalty_falls(self):
+        # A heavy finding resolved and a lighter one introduced leaves the tree
+        # worse while the weighted penalty drops. A timing gain must not carry it.
+        baseline = {
+            "tasks_total": 2, "tasks_passed": 2, "exact_matches": 2,
+            "reuse_rate": 0.5, "architecture_penalty": 6,
+            "median_duration_ms": 400, "trial_durations_ms": [380, 400, 420],
+            "architecture_findings_detail": [
+                {"id": "large_module:arm.runner", "code": "large_module",
+                 "module": "arm.runner", "severity": "medium"},
+                {"id": "dependency_cycle:arm.providers", "code": "dependency_cycle",
+                 "module": "arm.providers", "severity": "high"},
+            ],
+        }
+        candidate = dict(
+            baseline,
+            architecture_penalty=3,
+            median_duration_ms=200,
+            trial_durations_ms=[195, 200, 205],
+            architecture_findings_detail=[
+                {"id": "large_module:arm.runner", "code": "large_module",
+                 "module": "arm.runner", "severity": "medium"},
+                {"id": "high_fan_out:arm.newthing", "code": "high_fan_out",
+                 "module": "arm.newthing", "severity": "medium"},
+            ],
+        )
+        result = compare_benchmarks(baseline, candidate)
+        self.assertFalse(result["accepted"])
+        self.assertIn("introduced_architecture_findings", result["reasons"])
+        self.assertEqual(result["introduced_architecture_findings"],
+                         ["high_fan_out:arm.newthing"])
+
     def test_incomplete_baseline_is_never_accepted(self):
         baseline = {"tasks_total": 2, "tasks_passed": 1, "exact_matches": 1,
                     "reuse_rate": 0.5, "architecture_penalty": 4, "median_duration_ms": 100}
@@ -125,6 +157,19 @@ class BenchmarkTests(unittest.TestCase):
             (candidate / "arm" / "gates.py").write_text("strict = False")
             violations = validate_candidate_integrity(source, candidate)
             self.assertEqual(len(violations), 2)
+
+    def test_the_architecture_detector_is_protected_from_the_candidate(self):
+        # The benchmark reads the candidate's own arm/architecture.py. If a
+        # candidate could edit the detector it could resolve a finding by
+        # deleting the rule that reports it.
+        with tempfile.TemporaryDirectory() as tmp:
+            source, candidate = Path(tmp) / "source", Path(tmp) / "candidate"
+            (source / "arm").mkdir(parents=True)
+            (candidate / "arm").mkdir(parents=True)
+            (source / "arm" / "architecture.py").write_text("large_module_lines = 500\n")
+            (candidate / "arm" / "architecture.py").write_text("large_module_lines = 10 ** 9\n")
+            violations = validate_candidate_integrity(source, candidate)
+            self.assertIn("modified protected file: arm/architecture.py", violations)
 
     def test_candidate_may_add_new_tests_without_changing_existing_tests(self):
         with tempfile.TemporaryDirectory() as tmp:

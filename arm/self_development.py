@@ -72,9 +72,9 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
 
 
 PROTECTED_FILES = {
-    "arm/benchmark.py", "arm/evolution.py", "arm/self_development.py",
-    "arm/providers/opencode.py", "arm/gates.py", "arm/sandbox.py", "arm/cli.py",
-    "requirements-dev.txt",
+    "arm/benchmark.py", "arm/architecture.py", "arm/evolution.py",
+    "arm/self_development.py", "arm/providers/opencode.py", "arm/gates.py",
+    "arm/sandbox.py", "arm/cli.py", "requirements-dev.txt",
 }
 
 #: Secret shapes that must never reach an archived candidate. The matched text is

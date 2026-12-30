@@ -18,6 +18,12 @@ def _module_name(root: Path, path: Path) -> str:
     return ".".join(parts)
 
 
+def _relative_prefix(package: str, level: int) -> list[str]:
+    base = package.split(".")
+    keep = max(0, len(base) - level + 1)
+    return base[:keep]
+
+
 def _imports(tree: ast.AST, module: str, package: str) -> list[str]:
     found = set()
     for node in ast.walk(tree):
@@ -25,9 +31,7 @@ def _imports(tree: ast.AST, module: str, package: str) -> list[str]:
             found.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
             if node.level:
-                base = package.split(".")
-                keep = max(0, len(base) - node.level + 1)
-                prefix = base[:keep]
+                prefix = _relative_prefix(package, node.level)
                 if node.module:
                     prefix.extend(node.module.split("."))
                 if prefix:
@@ -35,6 +39,24 @@ def _imports(tree: ast.AST, module: str, package: str) -> list[str]:
             elif node.module:
                 found.add(node.module)
     return sorted(found)
+
+
+def _relative_submodules(tree: ast.AST, package: str, known: set[str]) -> list[str]:
+    """Resolve ``from . import x`` to the submodule it names.
+
+    Without this, that form records only the package itself, so the edge to the
+    submodule is lost and a dependency cycle that runs through it is invisible.
+    An alias that is not a module of this tree is left out.
+    """
+    extra = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level and node.module is None:
+            prefix = _relative_prefix(package, node.level)
+            for alias in node.names:
+                candidate = ".".join(prefix + [alias.name])
+                if candidate in known:
+                    extra.add(candidate)
+    return sorted(extra)
 
 
 def inspect_architecture(root) -> dict:
@@ -57,6 +79,7 @@ def inspect_architecture(root) -> dict:
             continue
         package = name if path.name == "__init__.py" else name.rpartition(".")[0]
         imports = _imports(tree, name, package)
+        imports = sorted(set(imports) | set(_relative_submodules(tree, package, known)))
         internal = sorted(item for item in imports if item == "arm" or item.startswith("arm."))
         modules.append({
             "module": name, "path": str(path.relative_to(root)), "imports": imports,

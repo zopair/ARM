@@ -35,6 +35,32 @@ class ArchitectureTests(unittest.TestCase):
             report = inspect_architecture(root)
             self.assertTrue(any(item["code"] == "dependency_cycle" for item in report["findings"]))
 
+    def test_a_cycle_formed_by_from_dot_import_is_reported(self):
+        # `from . import b` names a submodule, not the package. Reading it as the
+        # package alone loses the edge, and a cycle that runs through that edge
+        # would then be invisible in the report the gates judge.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "arm").mkdir()
+            (root / "arm" / "__init__.py").write_text("")
+            (root / "arm" / "a.py").write_text("from . import b\n")
+            (root / "arm" / "b.py").write_text("from . import a\n")
+            report = inspect_architecture(root)
+            modules = {item["module"]: item for item in report["modules"]}
+            self.assertIn("arm.b", modules["arm.a"]["imports"])
+            self.assertIn("arm.a", modules["arm.b"]["imports"])
+            self.assertTrue(any(item["code"] == "dependency_cycle" for item in report["findings"]))
+
+    def test_from_dot_import_of_a_plain_name_adds_no_bogus_module(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "arm").mkdir()
+            (root / "arm" / "__init__.py").write_text("VALUE = 1\n")
+            (root / "arm" / "a.py").write_text("from . import VALUE\n")
+            report = inspect_architecture(root)
+            modules = {item["module"]: item for item in report["modules"]}
+            self.assertNotIn("arm.VALUE", modules["arm.a"]["imports"])
+
 
 class EvolutionTests(unittest.TestCase):
     def test_candidate_is_a_separate_copy_without_git_or_runtime_state(self):

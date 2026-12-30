@@ -195,6 +195,13 @@ def compare_benchmarks(baseline: dict, candidate: dict) -> dict:
     }
     resolved_findings = sorted(baseline_ids - candidate_ids)
     introduced_findings = sorted(candidate_ids - baseline_ids)
+    # A defect that disappears must not pay for a defect that appears: any new
+    # named finding is a rejection on its own, whatever the weighted penalty
+    # says. Without this a heavy finding resolved and a lighter one introduced
+    # lowers the penalty while leaving the tree worse, and a timing gain alone
+    # would carry that candidate through.
+    if introduced_findings:
+        reasons.append("introduced_architecture_findings")
     structural_improvement = bool(
         has_named_findings and resolved_findings and not introduced_findings
         and candidate.get("architecture_penalty", 0)

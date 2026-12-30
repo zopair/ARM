@@ -106,6 +106,123 @@ def _cyclic_components(graph: dict[str, list[str]]) -> list[list[str]]:
     return sorted(components)
 
 
+#: Widened monitoring thresholds. The legacy thresholds above (500 lines, 4
+#: internal imports) stay exactly as they are, so the benchmark's penalty remains
+#: comparable with gen3 to gen6. This second pass runs over every module in the
+#: repository, with rules that catch defects the legacy ones miss: the size of a
+#: module, the length of one function, and the width of its public surface.
+#: Thresholds are absolute and fixed here rather than tuned per generation.
+WIDENED = {"module_lines": 300, "function_lines": 80, "definitions": 12}
+
+SEVERITY_WEIGHT = {"high": 3, "medium": 1, "low": 0}
+
+
+def _longest_function(tree: ast.AST) -> dict | None:
+    longest = None
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            length = (node.end_lineno or node.lineno) - node.lineno + 1
+            if longest is None or length > longest["lines"]:
+                longest = {"name": node.name, "lines": length}
+    return longest
+
+
+def _widen(modules: list[dict]) -> list[dict]:
+    """Findings from the widened pass, kept separate from the legacy findings."""
+    findings = []
+    for item in modules:
+        if item.get("parse_error"):
+            continue
+        if item["lines"] >= WIDENED["module_lines"]:
+            findings.append({"code": "large_module_widened", "severity": "medium",
+                             "module": item["module"],
+                             "evidence": f'{item["lines"]} source lines, threshold {WIDENED["module_lines"]}',
+                             "recommendation": "Review cohesive responsibilities and extract independently testable units."})
+        longest = item.get("longest_function") or {}
+        if longest.get("lines", 0) >= WIDENED["function_lines"]:
+            findings.append({"code": "long_function_widened", "severity": "medium",
+                             "module": item["module"],
+                             "evidence": f'{longest["name"]} is {longest["lines"]} lines, threshold {WIDENED["function_lines"]}',
+                             "recommendation": "Give the function one responsibility and name the steps it hides."})
+        if item.get("definitions", 0) >= WIDENED["definitions"]:
+            findings.append({"code": "wide_public_surface", "severity": "low",
+                             "module": item["module"],
+                             "evidence": f'{item["definitions"]} top-level definitions, threshold {WIDENED["definitions"]}',
+                             "recommendation": "Group related definitions into a module whose name says what they do."})
+    return findings
+
+
+def protection_rules(protected_files, protected_prefixes, protected_evidence=()) -> dict:
+    return {"protected_files": set(protected_files),
+            "protected_prefixes": tuple(protected_prefixes),
+            "protected_evidence": set(protected_evidence)}
+
+
+def is_protected_path(path: str, rules: dict) -> bool:
+    path = str(path)
+    if path in rules.get("protected_evidence", set()):
+        return True
+    if path in rules.get("protected_files", set()):
+        return True
+    return any(path.startswith(prefix) for prefix in rules.get("protected_prefixes", ()))
+
+
+def _module_path(module: str) -> str:
+    return module.replace(".", "/") + ".py"
+
+
+def classify_findings(report: dict, rules: dict) -> dict:
+    """Split every finding into actionable and protected, keeping all of them.
+
+    Monitoring and fixability are different facts. A protected finding is still a
+    defect and still counts in the legacy penalty; it is only excluded from the
+    separate measure of what a candidate could actually fix. Nothing here hides a
+    finding or lowers a penalty: the legacy penalty is recomputed from the same
+    list it always used.
+    """
+    def tagged(items):
+        out = []
+        for item in items:
+            entry = dict(item)
+            entry["protection"] = ("protected"
+                                   if is_protected_path(_module_path(item.get("module", "")), rules)
+                                   else "actionable")
+            out.append(entry)
+        return out
+
+    legacy = tagged(report.get("findings", []))
+    widened = tagged(report.get("widened_findings", []))
+    return {
+        "all": legacy,
+        "actionable": [item for item in legacy if item["protection"] == "actionable"],
+        "protected": [item for item in legacy if item["protection"] == "protected"],
+        "widened": widened,
+        "actionable_widened": [item for item in widened if item["protection"] == "actionable"],
+        "protected_widened": [item for item in widened if item["protection"] == "protected"],
+    }
+
+
+def evaluation_summary(report: dict, rules: dict) -> dict:
+    """The legacy penalty, unchanged, beside a separate measure of fixable defects."""
+    classified = classify_findings(report, rules)
+
+    def penalty(items):
+        return sum(SEVERITY_WEIGHT.get(item.get("severity"), 1) for item in items)
+
+    return {
+        "legacy_penalty": penalty(classified["all"]),
+        "protected_penalty": penalty(classified["protected"]),
+        "actionable_penalty": penalty(classified["actionable"]),
+        "actionable_findings": [f'{item["code"]}:{item["module"]}' for item in classified["actionable"]],
+        "protected_findings": [f'{item["code"]}:{item["module"]}' for item in classified["protected"]],
+        "actionable_opportunities": [f'{item["code"]}:{item["module"]}'
+                                     for item in classified["actionable"] + classified["actionable_widened"]],
+        "protected_opportunities": [f'{item["code"]}:{item["module"]}'
+                                    for item in classified["protected"] + classified["protected_widened"]],
+        "thresholds": dict(WIDENED),
+    }
+
+
 def inspect_architecture(root) -> dict:
     """Return modules, statically observed imports, and deterministic findings."""
     root = Path(root).resolve()
@@ -133,6 +250,8 @@ def inspect_architecture(root) -> dict:
             "internal_imports": internal, "lines": len(source.splitlines()),
             "top_level_classes": sorted(node.name for node in tree.body if isinstance(node, ast.ClassDef)),
             "top_level_functions": sorted(node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))),
+            "definitions": sum(1 for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))),
+            "longest_function": _longest_function(tree),
         })
 
     graph = {item["module"]: [dep for dep in item.get("internal_imports", [])
@@ -163,6 +282,7 @@ def inspect_architecture(root) -> dict:
                                      + ", ".join(component),
                          "recommendation": "Break the cycle by extracting a shared contract or reversing the dependency."})
 
+    widened = _widen(modules)
     modules.sort(key=lambda item: item["module"])
     return {
         "schema_version": 1,
@@ -170,10 +290,11 @@ def inspect_architecture(root) -> dict:
         "limitations": ["Dynamic imports and runtime call edges are not inferred.",
                         "Import presence does not prove execution or coupling at runtime."],
         "summary": {"python_modules": len(modules), "internal_edges": sum(map(len, graph.values())),
-                    "findings": len(findings)},
+                    "findings": len(findings), "widened_findings": len(widened)},
         "modules": modules,
         "dependency_graph": graph,
         "findings": findings,
+        "widened_findings": widened,
     }
 
 

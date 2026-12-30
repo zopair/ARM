@@ -129,6 +129,10 @@ def main(argv=None) -> int:
 
     sub.add_parser("benchmark", help="run repeated offline acceptance and tool-reuse benchmark")
 
+    evaluation_parser = sub.add_parser("evaluation", help="every architecture finding, split into actionable and protected")
+    evaluation_parser.add_argument("--root-tree", default=None, help="tree to inspect; default: the repository root")
+    evaluation_parser.add_argument("--json", action="store_true")
+
     versions_parser = sub.add_parser("versions", help="the accepted versions, their fingerprints and their archives")
     versions_parser.add_argument("--verify", action="store_true",
                                  help="re-hash every archived version against its record")
@@ -225,6 +229,21 @@ def main(argv=None) -> int:
             print(f"  keywords: {', '.join(entry['keywords'])}")
             print(f"  test: {entry['test_status']} | source: {entry['source']} | reused {entry.get('reuse_count', 0)}x")
         return 0
+    if args.command == "evaluation":
+        from arm.architecture import evaluation_summary, inspect_architecture, protection_rules
+        from arm.self_development import PROTECTED_EVIDENCE, PROTECTED_FILES, PROTECTED_PREFIXES
+        report = inspect_architecture(args.root_tree or root)
+        summary = evaluation_summary(report, protection_rules(PROTECTED_FILES, PROTECTED_PREFIXES,
+                                                              PROTECTED_EVIDENCE))
+        if args.json:
+            print(json.dumps(summary, indent=2, ensure_ascii=False))
+        else:
+            print(f"legacy penalty {summary['legacy_penalty']} "
+                  f"({summary['protected_penalty']} protected, {summary['actionable_penalty']} actionable)")
+            print("protected findings: " + (", ".join(summary["protected_findings"]) or "none"))
+            print("actionable opportunities: " + (", ".join(summary["actionable_opportunities"]) or "none"))
+        return 0
+
     if args.command == "versions":
         from arm import versions as version_log
         if args.pin:

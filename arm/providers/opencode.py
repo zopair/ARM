@@ -209,7 +209,8 @@ class OpenCodeProvider(Provider):
 
     def __init__(self, binary=None, model=None, max_calls=None, timeout=None, runner=None,
                  workspace_runner=None):
-        self.binary = binary or os.environ.get("ARM_OPENCODE_BIN") or shutil.which("opencode")
+        self.binary = (binary if binary is not None else
+                       os.environ.get("ARM_OPENCODE_BIN") or shutil.which("opencode"))
         self.model = model or os.environ.get("ARM_OPENCODE_MODEL", DEFAULT_MODEL)
         self.strong_model = os.environ.get("ARM_OPENCODE_STRONG_MODEL", DEFAULT_STRONG_MODEL)
         self.max_calls = int(max_calls if max_calls is not None

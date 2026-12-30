@@ -173,8 +173,15 @@ def pin(root, version_id: str) -> dict:
         env["GIT_INDEX_FILE"] = str(Path(tmp) / "index")
         _git(root, ["add", "-A", "."], env=env, cwd=archive)
         tree = _git(root, ["write-tree"], env=env, cwd=archive)
+    # A runner has no git identity; give the commit one so pinning works anywhere
+    # without touching anyone's global configuration.
+    identity = dict(os.environ)
+    identity.update({"GIT_AUTHOR_NAME": "ARM version pin",
+                     "GIT_AUTHOR_EMAIL": "arm-versions@localhost",
+                     "GIT_COMMITTER_NAME": "ARM version pin",
+                     "GIT_COMMITTER_EMAIL": "arm-versions@localhost"})
     commit = _git(root, ["commit-tree", tree, "-m",
-                         f"{version_id}: the accepted tree, pinned for retrieval"])
+                         f"{version_id}: the accepted tree, pinned for retrieval"], env=identity)
     existing = _git(root, ["tag", "--list", tag])
     if existing:
         tagged = _git(root, ["rev-list", "-n", "1", tag])

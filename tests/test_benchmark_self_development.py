@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from arm.benchmark import compare_benchmarks, run_benchmark
-from arm.self_development import build_evolution_prompt
+from arm.self_development import build_evolution_prompt, validate_candidate_integrity
 from arm.providers import OpenCodeProvider, ProviderError
 
 
@@ -42,6 +42,30 @@ class BenchmarkTests(unittest.TestCase):
         result = compare_benchmarks(baseline, candidate)
         self.assertFalse(result["accepted"])
         self.assertIn("baseline_benchmark_incomplete", result["reasons"])
+
+    def test_candidate_cannot_modify_existing_tests_or_evaluation_gates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, candidate = Path(tmp) / "source", Path(tmp) / "candidate"
+            (source / "tests").mkdir(parents=True)
+            (source / "arm").mkdir()
+            (candidate / "tests").mkdir(parents=True)
+            (candidate / "arm").mkdir()
+            (source / "tests" / "test_existing.py").write_text("assert True")
+            (candidate / "tests" / "test_existing.py").write_text("assert False")
+            (source / "arm" / "gates.py").write_text("strict = True")
+            (candidate / "arm" / "gates.py").write_text("strict = False")
+            violations = validate_candidate_integrity(source, candidate)
+            self.assertEqual(len(violations), 2)
+
+    def test_candidate_may_add_new_tests_without_changing_existing_tests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, candidate = Path(tmp) / "source", Path(tmp) / "candidate"
+            (source / "tests").mkdir(parents=True)
+            (candidate / "tests").mkdir(parents=True)
+            (source / "tests" / "test_existing.py").write_text("assert True")
+            (candidate / "tests" / "test_existing.py").write_text("assert True")
+            (candidate / "tests" / "test_new.py").write_text("assert 1 == 1")
+            self.assertEqual(validate_candidate_integrity(source, candidate), [])
 
     def test_opencode_provider_can_apply_multi_file_candidate_changes(self):
         def workspace_runner(**kwargs):

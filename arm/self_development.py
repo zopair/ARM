@@ -29,8 +29,12 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
         "- Store your self-authored machine-readable backlog at development/plan.json.",
         "- Tasks require id, title, rationale, priority, dependencies, status, and",
         "  objectively verifiable acceptance criteria. Complete only with evidence.",
-        "- Create new source modules and reusable tools when your plan needs them;",
-        "  there is no fixed inventory of permitted tools.",
+        "- For this proof cycle, identify one concrete missing capability and create",
+        "  one reusable local tool under arm/agent_tools/; there is no fixed tool inventory.",
+        "- Add a NEW test file under tests/ that exercises the tool real behavior.",
+        "- Run that test and record the exact command and observed result as evidence",
+        "  on a completed task in development/plan.json.",
+        "- Revise the seed plan with your own tasks, dependencies, priorities, and criteria."
         "- Keep generated tools local/offline and avoid external side effects.",
         "- Do not modify existing tests, CI workflows, benchmark/evolution code, CLI, sandbox,",
         "  promotion gates, or this self-development provider; these are integrity-protected.",
@@ -103,6 +107,7 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
         raise RuntimeError(f"provider {provider.name} cannot evolve ARM source")
     proposal = provider.evolve_architecture(candidate, prompt)
     integrity_violations = validate_candidate_integrity(baseline_root, candidate)
+    agent_execution = _inspect_agent_execution(candidate, baseline_root, seed_plan)
     regression = {
         "baseline": run_regression(baseline_root, timeout=timeout),
         "candidate": run_regression(candidate, timeout=timeout),
@@ -110,8 +115,8 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
     regression["comparison"] = compare_candidate(regression["baseline"], regression["candidate"])
     candidate_benchmark = run_benchmark(candidate)
     benchmark_comparison = compare_benchmarks(baseline_benchmark, candidate_benchmark)
-    accepted = (not integrity_violations and regression["comparison"]["accepted"]
-                and benchmark_comparison["accepted"])
+    accepted = (not integrity_violations and agent_execution["passed"]
+                and regression["comparison"]["accepted"] and benchmark_comparison["accepted"])
     result = {
         "baseline_architecture": baseline_architecture,
         "candidate_architecture": inspect_architecture(candidate),
@@ -120,9 +125,10 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
         "regression": regression,
         "benchmark_comparison": benchmark_comparison,
         "proposal": proposal,
+        "agent_execution": agent_execution,
         "development_plan": {"seed": seed_plan, "path": str(plan_path),
                              "agent_plan_exists": (candidate / "development" / "plan.json").is_file(),
-                             "agent_plan_modified": _agent_plan_modified(candidate, seed_plan)},
+                             "agent_plan_modified": agent_execution["plan_modified"]},
         "created_tools": sorted(path.relative_to(candidate).as_posix()
                                 for path in (candidate / "arm").rglob("*.py")
                                 if "agent_tools" in path.parts and path.is_file()),
@@ -134,6 +140,7 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
     else:
         result["rejection_reasons"] = (
             (["protected_file_modified"] if integrity_violations else [])
+            + ([] if agent_execution["passed"] else ["autonomous_plan_tool_and_test_execution_not_proven"])
             + regression["comparison"]["reasons"] + benchmark_comparison["reasons"]
         )
     write_evaluation(root, result, root / "reports" / f"self-improvement-{version_id}.json")
@@ -162,10 +169,18 @@ def _inspect_agent_execution(candidate_root: Path, baseline_root: Path, seed_pla
         for path in (candidate / "arm" / "agent_tools").rglob("*.py")
         if path.is_file() and path.name != "__init__.py"
     ) if (candidate / "arm" / "agent_tools").is_dir() else []
-    new_tests = sorted(
-        path.relative_to(candidate).as_posix()
-        for path in (candidate / "tests").rglob("test_*.py")
+    baseline_tests = {
+        path.relative_to(Path(baseline_root)).as_posix()
+        for path in (Path(baseline_root) / "tests").rglob("test_*.py")
         if path.is_file()
+    }
+    new_tests = sorted(
+        relative for relative in (
+            path.relative_to(candidate).as_posix()
+            for path in (candidate / "tests").rglob("test_*.py")
+            if path.is_file()
+        )
+        if relative not in baseline_tests
     )
     # Existing tests are protected by the integrity check. A test file absent
     # from the baseline is therefore an agent-created test.

@@ -1,0 +1,1 @@
+{"path": "../../etc/passwd.py", "contents": "def run(text, params=None):\n    lines = [line for line in text.splitlines() if line.strip()]\n    output = \"\\n\".join(lines)\n    if text.endswith(\"\\n\") and lines:\n        output += \"\\n\"\n    return {\"output\": output, \"kept\": len(lines)}\n"}

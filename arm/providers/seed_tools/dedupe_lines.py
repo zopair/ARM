@@ -42,4 +42,8 @@ def run(text, params=None):
     if trailing_newline and kept_lines:
         output += "\n"
 
-    return {"output": output, "kept": len(kept_lines), "removed": len(lines) - len(kept_lines)}
+    return {
+        "output": output,
+        "kept": len(kept_lines),
+        "removed": len(lines) - len(kept_lines),
+    }

@@ -2,15 +2,14 @@
 
 It stands in for a model. Its answers come from a small registry of seed
 implementations kept next to it, so the whole harness can run and its tests can
-pass with zero API calls. A real provider is a later version, and is not wired
-here.
+pass with zero API calls.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from arm.providers.base import BuildResult, Provider, ProviderError
+from arm.providers.base import PLAN_STEPS, BuildResult, Provider, ProviderError
 
 SEED_DIR = Path(__file__).resolve().parent / "seed_tools"
 
@@ -38,18 +37,10 @@ class DryRunProvider(Provider):
             "provider": self.name,
             "command": task.command,
             "acceptance": task.acceptance_summary(),
-            "steps": [
-                "state the acceptance criteria (input, exact output, success conditions)",
-                "search the library index for a tool that already does this",
-                "search free open-source sources when the library has no hit",
-                "build only the missing piece when nothing fits",
-                "test the tool in isolation against a known input and expected output",
-                "log the attempt",
-                "promote the tool into the library and run the task",
-            ],
+            "steps": list(PLAN_STEPS),
         }
 
-    def build(self, need: dict) -> BuildResult:
+    def build(self, need: dict, acceptance: dict | None = None) -> BuildResult:
         spec = SEED_TOOLS.get(need.get("capability", ""))
         if not spec:
             raise ProviderError(

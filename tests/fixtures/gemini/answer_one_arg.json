@@ -1,0 +1,1 @@
+{"path": "one_arg.py", "contents": "def run(text):\n    return {\"output\": text}\n"}

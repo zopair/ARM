@@ -149,8 +149,12 @@ def main(argv=None) -> int:
             used = f"{row['used']}/{capacity['limit']} this {capacity['window']}" if capacity else "uncounted"
             print(f"{row['provider']:<12} {row['route']:<11} {row['vendor']:<26} {used}")
             print(f"  {row['capacity_text']}")
+            if row.get("budget") and row["budget"] != row["provider"]:
+                print(f"  draws on the {row['budget']} budget")
             if row.get("exhausted_until"):
                 print(f"  out until {row['exhausted_until']}")
+            if row.get("cooling_until"):
+                print(f"  cooling down until {row['cooling_until']}")
         if registry_data.DROPPED:
             print()
             print("not in the registry:")

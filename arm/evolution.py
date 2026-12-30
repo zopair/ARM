@@ -10,7 +10,6 @@ from pathlib import Path
 
 
 IGNORED_DIRS = {".git", ".arm", "__pycache__", ".pytest_cache", ".mypy_cache"}
-IGNORED_FILES = {"attempts.jsonl", "*.pyc"}
 
 
 def _ignore(directory, names):
@@ -25,13 +24,13 @@ def _ignore(directory, names):
 
 
 def create_candidate(source_root, candidate_path) -> Path:
-    """Create a clean candidate workspace; never modify the source checkout."""
+    """Create a clean candidate workspace; never modify or delete existing data."""
     source = Path(source_root).resolve()
     target = Path(candidate_path).resolve()
     if target == source or source in target.parents or target in source.parents:
         raise ValueError("candidate path must be separate from the source checkout")
     if target.exists():
-        shutil.rmtree(target)
+        raise FileExistsError(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source, target, ignore=_ignore)
     return target

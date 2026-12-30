@@ -42,7 +42,7 @@ def _attempt_count(log: AttemptLog, task_id: str) -> int:
                if record.get("task") == task_id and record.get("step") == "attempt")
 
 
-def run_task(task_path, root=None, provider=None, timeout=20) -> dict:
+def run_task(task_path, root=None, provider=None, timeout=20, source_search=None) -> dict:
     root = Path(root) if root else DEFAULT_ROOT
     task = Task.load(task_path)
     library = Library(root)
@@ -119,9 +119,12 @@ def run_task(task_path, root=None, provider=None, timeout=20) -> dict:
 
         if tool_name is None:
             stage = "free source search"
-            search = SourceSearch().search(need)
+            search = (source_search or SourceSearch()).search(need)
             log.append(task.id, "source_search", wired=search["wired"],
-                       results=len(search["results"]), reason=search["reason"])
+                       enabled=search.get("enabled", True), query=search.get("query", ""),
+                       results=len(search["results"]),
+                       sources={name: state["status"] for name, state in search.get("sources", {}).items()},
+                       reason=search["reason"])
             stage = "build"
             try:
                 build = provider.build(need)
@@ -169,7 +172,7 @@ def run_task(task_path, root=None, provider=None, timeout=20) -> dict:
         log.append(task.id, "run", tool=tool_name, source=source,
                    output=str(output_path.relative_to(root)), meta=result.meta)
 
-        state.update(tool=tool_name, source=source, result="passed")
+        state["result"] = "passed"
         finish("done")
 
         return {
@@ -187,12 +190,13 @@ def run_task(task_path, root=None, provider=None, timeout=20) -> dict:
         raise
 
 
-def run_all(tasks_dir, root=None, provider=None, timeout=20) -> list:
+def run_all(tasks_dir, root=None, provider=None, timeout=20, source_search=None) -> list:
     root = Path(root) if root else DEFAULT_ROOT
     results = []
     for path in sorted(Path(tasks_dir).glob("*.task.json")):
         try:
-            results.append(run_task(path, root=root, provider=provider, timeout=timeout))
+            results.append(run_task(path, root=root, provider=provider, timeout=timeout,
+                                    source_search=source_search))
         except (TaskFailed, TaskSpecError) as exc:
             results.append({"task": path.name, "status": "failed", "reason": str(exc)})
     return results

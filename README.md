@@ -398,3 +398,34 @@ python -m arm candidate-evaluate ../arm-candidate-002 --baseline .arm/versions/c
 Evaluation runs the same unittest regression command against the current checkout and candidate, records both outcomes and durations, and rejects a failing baseline, a failing candidate, or a candidate whose regression suite is more than 10% slower. An accepted candidate is archived under `.arm/versions/<version-id>/`; `.arm/current-version.txt` records the latest accepted archive. The archive is recoverable, but promotion does not overwrite the active checkout or merge a branch.
 
 **Current boundary:** ARM now has architecture inspection, deterministic diagnostic recommendations, isolated candidate workspaces, regression comparison, rejection, and version archives. The provider interface still builds task tools rather than proposing and applying multi-file changes to ARM's own source. Therefore autonomous architectural change generation and recursive self-improvement are not yet established. Candidate edits currently require an external development actor; the next stage is to connect a dedicated architecture-change proposal/apply interface and evaluate it through this candidate gate.
+
+
+## Measured improvement and source self-development
+
+ARM now has an offline acceptance benchmark and a source-evolution route. The benchmark repeatedly runs the repository's runnable seed tasks in clean temporary workspaces, using the deterministic dry-run provider and no network:
+
+```bash
+python -m arm benchmark
+```
+
+It reports exact task acceptance, tool reuse, model calls, architecture findings, and the median of three independent wall-time trials. This is a small reproducible seed benchmark, not a claim of broad production performance.
+
+With OpenCode installed, ARM can ask a coding model to inspect and change its own source inside a separate candidate checkout:
+
+```bash
+python -m arm --provider opencode self-improve ../arm-candidate --version generation-001
+```
+
+The source-evolution worker receives the static architecture model and baseline benchmark, may make a cohesive multi-file source/test change in the candidate only, and cannot use shell or web-fetch permissions in its OpenCode workspace configuration. ARM then independently runs the full unittest regression suite and repeats the acceptance benchmark.
+
+Promotion requires all of the following:
+- The baseline and candidate regression suites both pass.
+- The candidate does not materially regress regression-suite duration.
+- Every benchmark task passes exactly; no acceptance result may be lost.
+- Tool reuse does not regress.
+- Architecture penalty does not increase.
+- At least one measured improvement exists: lower architecture penalty, higher tool reuse, or at least 10% lower median benchmark duration.
+
+A candidate with no measurable gain is rejected, even if its tests pass. Accepted candidates are archived under `.arm/versions/`; the active source checkout is not overwritten. Evidence is written to `reports/self-improvement-<version>.json`.
+
+**Important evidence boundary:** the source-evolution workflow and provider interface are implemented and CI-tested with a mocked workspace runner. A real OpenCode model-driven evolution cycle has not yet been demonstrated by this repository's CI. Until a real cycle produces a passing candidate and benchmark evidence, ARM must not be described as having proven autonomous recursive self-improvement.

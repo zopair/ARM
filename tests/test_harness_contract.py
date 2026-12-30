@@ -98,6 +98,29 @@ class ProtectedPathTest(unittest.TestCase):
                           validate_candidate_integrity(source, candidate))
 
 
+class RecordedVerdictTest(unittest.TestCase):
+    def test_the_accepted_version_record_cannot_be_rewritten_by_a_candidate(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            source, candidate = Path(tmp) / "s", Path(tmp) / "c"
+            for root in (source, candidate):
+                (root / "reports").mkdir(parents=True)
+                (root / "reports" / "versions.json").write_text('{"versions": []}')
+            (candidate / "reports" / "versions.json").write_text(
+                '{"versions": [{"id": "gen7-fake", "accepted": true}]}')
+            violations = validate_candidate_integrity(source, candidate)
+        self.assertIn("modified protected file: reports/versions.json", violations)
+
+    def test_a_candidate_report_is_not_evidence_of_anything(self):
+        # The verdict is computed from the tree and the baseline's own tools; a
+        # report a candidate writes about itself is not an input. This pins the
+        # shape of that rule: nothing in the evaluation path reads reports/ from the
+        # candidate.
+        source = (ROOT / "arm" / "self_development.py").read_text(encoding="utf-8")
+        self.assertNotIn('candidate / "reports"', source)
+        self.assertNotIn("candidate_root / 'reports'", source)
+
+
 class LayerShapeTest(unittest.TestCase):
     def test_the_planning_layer_returns_tasks_with_targets(self):
         architecture = {"findings": [{"code": "large_module", "module": "arm.x",

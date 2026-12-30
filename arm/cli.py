@@ -1,4 +1,4 @@
-"""Command line entry point: python -m arm <run|run-all|library>."""
+"""Command line entry point: python -m arm <run|run-all|library|search|sources>."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from pathlib import Path
 
 from arm.library import Library
 from arm.runner import DEFAULT_ROOT, TaskFailed, run_all, run_task
+from arm.sources import SourceSearch, terms
 from arm.task import TaskSpecError
 
 
@@ -23,6 +24,33 @@ def _print_result(result: dict) -> None:
     print(f"  log:       {result['log']}")
 
 
+def _print_search(search: dict) -> None:
+    if not search.get("enabled", True):
+        print(f"query: {search.get('query') or '-'}")
+        print(f"  {search['reason']}")
+        return
+    print(f"query: {search['query']}")
+    for name, state in search["sources"].items():
+        print(f"  {name:<12} {state['status']:<12} {state['results']:>2}  {state['reason']}")
+        if state.get("retry_after_seconds") is not None:
+            print(f"  {'':<12} retry after {state['retry_after_seconds']}s")
+    if not search["results"]:
+        print("no results")
+        return
+    print()
+    for item in search["results"]:
+        print(f"[{item['source']}] {item['name']} - {item['licence'] or 'no licence stated'}")
+        if item["description"]:
+            print(f"    {item['description']}")
+        print(f"    {item['url']}")
+
+
+def _print_sources() -> None:
+    for source in SourceSearch().describe():
+        print(f"{source['source']}: up to {source['results_per_search']} results per search")
+        print(f"  {source['limit']}")
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="arm", description="ARM, the execution arm")
     parser.add_argument("--root", default=str(DEFAULT_ROOT), help="repository root to work in")
@@ -35,6 +63,15 @@ def main(argv=None) -> int:
     all_parser.add_argument("tasks_dir", nargs="?", default="tasks")
 
     sub.add_parser("library", help="print the tool library index")
+
+    search_parser = sub.add_parser("search", help="search the free sources for a capability")
+    search_parser.add_argument("query", help="what to look for, in words")
+    search_parser.add_argument("--limit", type=int, default=5, help="results per source")
+    search_parser.add_argument("--timeout", type=float, default=8.0, help="seconds per request")
+    search_parser.add_argument("--offline", action="store_true", help="contact nothing")
+    search_parser.add_argument("--json", action="store_true", help="print the raw result object")
+
+    sub.add_parser("sources", help="what each free source is and what its limits are")
 
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
@@ -53,6 +90,19 @@ def main(argv=None) -> int:
         for result in results:
             _print_result(result)
         return 0 if all(item.get("status") == "done" for item in results) else 1
+
+    if args.command == "search":
+        need = {"capability": args.query, "keywords": terms({"capability": args.query}, 5)}
+        search = SourceSearch(limit=args.limit, timeout=args.timeout, offline=args.offline).search(need)
+        if args.json:
+            print(json.dumps(search, indent=2, ensure_ascii=False))
+        else:
+            _print_search(search)
+        return 0 if search["results"] else 1
+
+    if args.command == "sources":
+        _print_sources()
+        return 0
 
     if args.command == "library":
         entries = Library(root).entries()

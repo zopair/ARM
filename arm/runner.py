@@ -30,7 +30,7 @@ def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def run_task(task_path, root=None, provider=None, timeout=20) -> dict:
+def run_task(task_path, root=None, provider=None, timeout=20, source_search=None) -> dict:
     root = Path(root) if root else DEFAULT_ROOT
     task = Task.load(task_path)
     library = Library(root)
@@ -69,9 +69,12 @@ def run_task(task_path, root=None, provider=None, timeout=20) -> dict:
                        reason="library tool failed its isolation test, so it was not used")
 
     if tool_name is None:
-        search = SourceSearch().search(need)
+        search = (source_search or SourceSearch()).search(need)
         log.append(task.id, "source_search", wired=search["wired"],
-                   results=len(search["results"]), reason=search["reason"])
+                   enabled=search.get("enabled", True), query=search.get("query", ""),
+                   results=len(search["results"]),
+                   sources={name: state["status"] for name, state in search.get("sources", {}).items()},
+                   reason=search["reason"])
         try:
             build = provider.build(need)
         except ProviderError as exc:
@@ -124,12 +127,13 @@ def run_task(task_path, root=None, provider=None, timeout=20) -> dict:
     }
 
 
-def run_all(tasks_dir, root=None, provider=None, timeout=20) -> list:
+def run_all(tasks_dir, root=None, provider=None, timeout=20, source_search=None) -> list:
     root = Path(root) if root else DEFAULT_ROOT
     results = []
     for path in sorted(Path(tasks_dir).glob("*.task.json")):
         try:
-            results.append(run_task(path, root=root, provider=provider, timeout=timeout))
+            results.append(run_task(path, root=root, provider=provider, timeout=timeout,
+                                    source_search=source_search))
         except (TaskFailed, TaskSpecError) as exc:
             results.append({"task": path.name, "status": "failed", "reason": str(exc)})
     return results

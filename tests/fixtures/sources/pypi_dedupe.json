@@ -1,0 +1,45 @@
+{
+  "recorded_at": "2026-12-30T03:14:04+00:00",
+  "request": "https://pypi.org/pypi/dedupe/json",
+  "note": "live capture, trimmed to info",
+  "status": 200,
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": {
+    "info": {
+      "name": "dedupe",
+      "version": "3.0.3",
+      "summary": "A python library for accurate and scaleable data deduplication and entity-resolution",
+      "license": "The MIT License (MIT)  Copyright (c) 2014 Forest Gregg, Derek Eder, DataMade and Contributors  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:  The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.  THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. ",
+      "license_expression": null,
+      "classifiers": [
+        "Development Status :: 4 - Beta",
+        "Intended Audience :: Developers",
+        "Intended Audience :: Science/Research",
+        "License :: OSI Approved :: MIT License",
+        "Natural Language :: English",
+        "Operating System :: MacOS :: MacOS X",
+        "Operating System :: Microsoft :: Windows",
+        "Operating System :: POSIX",
+        "Programming Language :: Cython",
+        "Programming Language :: Python :: 3",
+        "Topic :: Scientific/Engineering",
+        "Topic :: Scientific/Engineering :: Information Analysis",
+        "Topic :: Software Development :: Libraries :: Python Modules"
+      ],
+      "project_url": "https://pypi.org/project/dedupe/",
+      "project_urls": {
+        "Changelog": "https://github.com/dedupeio/dedupe/blob/main/CHANGELOG.md",
+        "Documentation": "https://docs.dedupe.io/en/latest/",
+        "Examples": "https://github.com/dedupeio/dedupe-examples",
+        "Homepage": "https://github.com/dedupeio/dedupe",
+        "Issues": "https://github.com/dedupeio/dedupe/issues",
+        "MailingList": "https://groups.google.com/forum/#!forum/open-source-deduplication",
+        "Twitter": "https://twitter.com/DedupeIo"
+      },
+      "home_page": null,
+      "package_url": "https://pypi.org/project/dedupe/"
+    }
+  }
+}

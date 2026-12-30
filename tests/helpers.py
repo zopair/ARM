@@ -17,3 +17,26 @@ def make_root() -> Path:
     (root / "logs").mkdir(exist_ok=True)
     (root / "library" / "tools").mkdir(parents=True, exist_ok=True)
     return root
+
+
+class OfflineSearch:
+    """A source search that contacts nothing, for the tests that are about the
+    harness rather than about the sources. The real search is covered in
+    tests/test_sources.py from recorded responses."""
+
+    wired = True
+    enabled = False
+
+    def search(self, need):
+        return {
+            "wired": True,
+            "enabled": False,
+            "query": "",
+            "results": [],
+            "searched": [],
+            "sources": {},
+            "reason": "offline test search: no source was contacted",
+        }
+
+    def to_dict(self):
+        return {"wired": True, "adapter": None, "offline": True}

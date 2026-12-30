@@ -388,6 +388,11 @@ A candidate change is evaluated in a separate workspace. The source checkout is 
 python -m arm candidate-create ../arm-candidate
 # Make proposed source changes only inside ../arm-candidate.
 python -m arm candidate-evaluate ../arm-candidate --version candidate-001
+
+# A later iteration can start from the last accepted archive:
+python -m arm candidate-create ../arm-candidate-002 --from-version candidate-001
+# Make the next proposed changes inside ../arm-candidate-002.
+python -m arm candidate-evaluate ../arm-candidate-002 --baseline .arm/versions/candidate-001 --version candidate-002
 ```
 
 Evaluation runs the same unittest regression command against the current checkout and candidate, records both outcomes and durations, and rejects a failing baseline, a failing candidate, or a candidate whose regression suite is more than 10% slower. An accepted candidate is archived under `.arm/versions/<version-id>/`; `.arm/current-version.txt` records the latest accepted archive. The archive is recoverable, but promotion does not overwrite the active checkout or merge a branch.

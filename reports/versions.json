@@ -98,6 +98,55 @@
         "files": 145,
         "sha256": "3050f8876160cfc141b147611c7e44b9146c1155835d4b7490ab025bcbe6230a"
       }
+    },
+    {
+      "id": "gen5-2026-12-30",
+      "commit": null,
+      "branch": "none: produced by the CI cycle on feat/accepted-gen4-2026-12-30 (7036d5e) and archived from the run artifact",
+      "accepted_at": "2026-12-30T15:58:00+02:00",
+      "baseline": "gen4-2026-12-30",
+      "change": "arm/runner.py split into arm/runner_entry.py, arm/runner_environment.py, arm/runner_routes.py, arm/run_state.py and arm/task_inputs.py, with a new tool arm/agent_tools/facade_contract_check.py",
+      "acceptance": {
+        "architecture_penalty": [
+          5,
+          3
+        ],
+        "architecture_findings": [
+          5,
+          3
+        ],
+        "resolved_findings": [
+          "high_fan_out:arm.runner",
+          "large_module:arm.runner"
+        ],
+        "introduced_findings": [],
+        "operational_leaf_import": {
+          "loaded": [
+            4,
+            4
+          ],
+          "reentrant": [
+            0,
+            0
+          ]
+        },
+        "regression_exit_codes": [
+          0,
+          0
+        ],
+        "decision": "accepted",
+        "ci_run": "https://github.com/zopair/ARM/actions/runs/52763401620",
+        "plan": {
+          "tasks": 6,
+          "completed": 3,
+          "cancelled_with_reason": 3
+        }
+      },
+      "archive": ".arm/versions/gen5-2026-12-30",
+      "fingerprint": {
+        "files": 151,
+        "sha256": "c508cab16a1a7978526995fa4fcceabdb62c5b3e9854bed3aa3299517583cfc2"
+      }
     }
   ]
 }

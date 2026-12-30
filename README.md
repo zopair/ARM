@@ -294,6 +294,25 @@ Failures are typed, so the rotation can tell them apart without reading prose: `
 
 An endpoint is a template. `{model}` comes from the call; every other placeholder is filled from the entry's own config or from an environment variable of the same name, which is how Cloudflare's `{CLOUDFLARE_ACCOUNT_ID}` resolves. A placeholder with nothing to fill it is a `ProviderConfiguration`, so the rotation drops that provider and the run carries on with the next one instead of dying on a `KeyError`. A new provider is a new entry in `registry.py` plus a fixture of its response body under `tests/fixtures/providers/`; the tests need no network and no key.
 
+## Experience-based adaptation
+
+ARM carries a small amount of structured evidence from earlier attempts into
+later builds of the same capability. Before a new task is built, it reads the
+attempt log and retrieves up to five recent, distinct gate failures for an
+exact capability match. The provider brief receives the tool identifier and
+the failed gate names, so a later attempt has evidence of approaches that
+already failed.
+
+Raw gate output is not replayed into provider prompts: it may contain task
+data. Successful runs are not treated as failures, and unrelated capabilities
+are not mixed into the same lesson set.
+
+This is an initial cross-run adaptation mechanism. It does not yet modify
+ARM's own framework code, learn generalized strategies across capabilities,
+or prove that successive versions of ARM become more capable. Those require a
+separate architecture-evolution loop with candidate isolation, regression
+evaluation, and measured comparison before adoption.
+
 ## Run the example
 
 ```bash
@@ -437,3 +456,132 @@ Python 3.10 or newer. Standard library only. No paid service, no key, no model d
 ## Licence
 
 No licence is granted yet: the repository has no `LICENSE` file, so the default applies.
+
+
+## Inspecting and evolving ARM itself
+
+ARM can now produce a static, machine-readable model of its own Python architecture:
+
+```bash
+python -m arm architecture
+python -m arm architecture --json
+```
+
+The report at `reports/architecture.json` lists Python modules, statically observed imports, dependency edges, module sizes, and deterministic findings such as import cycles and high fan-out. Findings include proposed remedies. This is a source-derived model, not a complete runtime call graph: dynamic imports and runtime behavior are explicitly outside its current scope.
+
+A candidate change is evaluated in a separate workspace. The source checkout is never edited by candidate creation or evaluation:
+
+```bash
+python -m arm candidate-create ../arm-candidate
+# Make proposed source changes only inside ../arm-candidate.
+python -m arm candidate-evaluate ../arm-candidate --version candidate-001
+
+# A later iteration can start from the last accepted archive:
+python -m arm candidate-create ../arm-candidate-002 --from-version candidate-001
+# Make the next proposed changes inside ../arm-candidate-002.
+python -m arm candidate-evaluate ../arm-candidate-002 --baseline .arm/versions/candidate-001 --version candidate-002
+```
+
+Evaluation runs the same unittest regression command against the current checkout and candidate, records both outcomes and durations, and rejects a failing baseline, a failing candidate, or a candidate whose regression suite is more than 10% slower. An accepted candidate is archived under `.arm/versions/<version-id>/`; `.arm/current-version.txt` records the latest accepted archive. The archive is recoverable, but promotion does not overwrite the active checkout or merge a branch.
+
+**Current boundary:** ARM now has architecture inspection, deterministic diagnostic recommendations, isolated candidate workspaces, regression comparison, rejection, and version archives. The provider interface still builds task tools rather than proposing and applying multi-file changes to ARM's own source. Therefore autonomous architectural change generation and recursive self-improvement are not yet established. Candidate edits currently require an external development actor; the next stage is to connect a dedicated architecture-change proposal/apply interface and evaluate it through this candidate gate.
+
+
+## Autonomous planning and tool creation
+
+The source-evolution worker is not restricted to a developer-authored task or a fixed
+tool inventory. Each cycle starts with an evidence-derived seed backlog, then the
+agent is instructed to inspect the candidate, revise and expand its own plan, set
+priorities and dependencies, and create any local helper tools or source modules
+needed to execute that plan. Its self-authored plan is stored at
+`development/plan.json` inside the isolated candidate workspace. New reusable
+Python tools may be created under `arm/agent_tools/` and must include tests.
+
+The seed backlog is a starting point, not a ceiling. The agent may add, split,
+reprioritize, and sequence work as it discovers new requirements. Existing
+evaluation, regression, integrity, and promotion controls remain outside the
+candidate's authority. This preserves freedom to develop while keeping acceptance
+evidence independently checked.
+
+## Accepted versions
+
+An accepted cycle is archived under `.arm/versions/<id>` and recorded in
+`reports/versions.json` with a fingerprint of its content: file count and a
+SHA-256 over every path and every byte.
+
+```bash
+python -m arm versions                    # what is recorded
+python -m arm versions --verify           # re-hash every archive against its record
+python -m arm versions --restore gen4-2026-12-30 --to /tmp/checkout
+```
+
+`--verify` fails when an archived version no longer matches its record.
+`--restore` copies a version into a new directory and proves the copy matches,
+and refuses a destination that already exists, so a restore cannot overwrite
+work that was never accepted. A recorded version is never rewritten.
+
+## What a candidate may change, and what it may not
+
+A candidate runs in its own copy of the tree. Some of that copy is the thing
+being measured, and some of it is the work; the difference is fixed in
+`arm/self_development.py` and enforced by `validate_candidate_integrity` before
+any number is trusted.
+
+Protected, because it is the evaluation itself:
+
+| Path | Why |
+| --- | --- |
+| `tests/` | the regression suite; a candidate may add a new test file, never change or delete an existing one |
+| `fixtures/` | the reference data every measured task is checked against, including `fixtures/trials/` |
+| `tasks/*.task.json` | the seed task files the offline benchmark measures |
+| `.github/workflows/` | the CI that runs the gates |
+| `arm/benchmark.py`, `arm/evolution.py`, `arm/self_development.py`, `arm/import_probe.py`, `arm/versions.py`, `arm/gates.py`, `arm/sandbox.py`, `arm/cli.py` | the evaluator, the measurement, the isolation, the operational probe, the version record |
+| `reports/versions.json` | the record of what was accepted, with fingerprints |
+| `requirements-dev.txt` | the gate tools |
+
+`arm/architecture.py` is deliberately **not** protected. A candidate may improve
+the analyser; what it may not do is decide what its own tree is measured to
+contain. The verdict runs the baseline's detector over the candidate tree
+(`arm.architecture.reference_architecture`), the detector's own tests are
+protected, and the operational probe is run from the baseline copy the same way.
+
+Open, because it is where the work happens: `arm/` source apart from the files
+above, `tasks/trials/`, `development/plan.json`, and everything under `runs/`.
+Tasks are created, edited and reordered there, and none of it feeds a gate.
+
+A candidate that edits or deletes a protected path is refused before its
+benchmark is read, with the path named in the rejection.
+
+## Measured improvement and source self-development
+
+ARM now has an offline acceptance benchmark and a source-evolution route. The benchmark repeatedly runs the repository's runnable seed tasks in clean temporary workspaces, using the deterministic dry-run provider and no network:
+
+```bash
+python -m arm benchmark
+```
+
+It reports exact task acceptance, tool reuse, model calls, architecture findings, and the median of three independent wall-time trials. This is a small reproducible seed benchmark, not a claim of broad production performance.
+
+With OpenCode installed, ARM can ask a coding model to inspect and change its own source inside a separate candidate checkout:
+
+```bash
+python -m arm --provider opencode self-improve ../arm-candidate --version generation-001
+
+# Start the next autonomous cycle from the previously accepted generation:
+python -m arm --provider opencode self-improve ../arm-candidate-002 \
+  --from-version generation-001 --version generation-002
+```
+
+The source-evolution worker receives the static architecture model and baseline benchmark, may make a cohesive multi-file source/test change in the candidate only, and cannot use shell or web-fetch permissions in its OpenCode workspace configuration. ARM then independently runs the full unittest regression suite and repeats the acceptance benchmark.
+
+Promotion requires all of the following:
+- The baseline and candidate regression suites both pass.
+- The candidate does not materially regress regression-suite duration.
+- Every benchmark task passes exactly; no acceptance result may be lost.
+- Tool reuse does not regress.
+- Architecture penalty does not increase.
+- At least one measured improvement exists: lower architecture penalty, higher tool reuse, or at least 10% lower median benchmark duration.
+
+A candidate with no measurable gain is rejected, even if its tests pass. Accepted candidates are archived under `.arm/versions/`; the active source checkout is not overwritten. Evidence is written to `reports/self-improvement-<version>.json`.
+
+**Important evidence boundary:** the source-evolution workflow and provider interface are implemented and CI-tested with a mocked workspace runner. A real OpenCode model-driven evolution cycle has not yet been demonstrated by this repository's CI. Until a real cycle produces a passing candidate and benchmark evidence, ARM must not be described as having proven autonomous recursive self-improvement.

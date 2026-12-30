@@ -1,0 +1,2559 @@
+{
+  "baseline_architecture": {
+    "schema_version": 1,
+    "scope": "static Python import and AST inspection under arm/",
+    "limitations": [
+      "Dynamic imports and runtime call edges are not inferred.",
+      "Import presence does not prove execution or coupling at runtime."
+    ],
+    "summary": {
+      "python_modules": 30,
+      "internal_edges": 51,
+      "findings": 8
+    },
+    "modules": [
+      {
+        "module": "arm",
+        "path": "arm/__init__.py",
+        "imports": [],
+        "internal_imports": [],
+        "lines": 8,
+        "top_level_classes": [],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.__main__",
+        "path": "arm/__main__.py",
+        "imports": [
+          "arm.cli"
+        ],
+        "internal_imports": [
+          "arm.cli"
+        ],
+        "lines": 4,
+        "top_level_classes": [],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.architecture",
+        "path": "arm/architecture.py",
+        "imports": [
+          "__future__",
+          "ast",
+          "json",
+          "pathlib",
+          "subprocess",
+          "sys"
+        ],
+        "internal_imports": [],
+        "lines": 240,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_cyclic_components",
+          "_imports",
+          "_module_name",
+          "_relative_prefix",
+          "_relative_submodules",
+          "inspect_architecture",
+          "operational_import_check",
+          "write_architecture_report"
+        ]
+      },
+      {
+        "module": "arm.benchmark",
+        "path": "arm/benchmark.py",
+        "imports": [
+          "__future__",
+          "arm.architecture",
+          "json",
+          "os",
+          "pathlib",
+          "shutil",
+          "statistics",
+          "subprocess",
+          "sys",
+          "tempfile",
+          "time"
+        ],
+        "internal_imports": [
+          "arm.architecture"
+        ],
+        "lines": 232,
+        "top_level_classes": [
+          "_OfflineSearch"
+        ],
+        "top_level_functions": [
+          "_architecture_penalty",
+          "_finding_identity",
+          "_run_once",
+          "compare_benchmarks",
+          "run_benchmark"
+        ]
+      },
+      {
+        "module": "arm.cli",
+        "path": "arm/cli.py",
+        "imports": [
+          "__future__",
+          "argparse",
+          "arm.architecture",
+          "arm.benchmark",
+          "arm.evolution",
+          "arm.library",
+          "arm.logs",
+          "arm.providers",
+          "arm.providers.registry_provider",
+          "arm.report",
+          "arm.runner",
+          "arm.self_development",
+          "arm.sources",
+          "arm.task",
+          "json",
+          "pathlib",
+          "sys"
+        ],
+        "internal_imports": [
+          "arm.architecture",
+          "arm.benchmark",
+          "arm.evolution",
+          "arm.library",
+          "arm.logs",
+          "arm.providers",
+          "arm.providers.registry_provider",
+          "arm.report",
+          "arm.runner",
+          "arm.self_development",
+          "arm.sources",
+          "arm.task"
+        ],
+        "lines": 326,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_print_result",
+          "_print_search",
+          "_print_sources",
+          "main"
+        ]
+      },
+      {
+        "module": "arm.development_plan",
+        "path": "arm/development_plan.py",
+        "imports": [
+          "__future__",
+          "json",
+          "pathlib"
+        ],
+        "internal_imports": [],
+        "lines": 113,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "build_development_plan",
+          "write_development_plan"
+        ]
+      },
+      {
+        "module": "arm.evolution",
+        "path": "arm/evolution.py",
+        "imports": [
+          "__future__",
+          "json",
+          "pathlib",
+          "shutil",
+          "subprocess",
+          "sys",
+          "time"
+        ],
+        "internal_imports": [],
+        "lines": 118,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_ignore",
+          "_validate_separate_workspace",
+          "compare_candidate",
+          "create_candidate",
+          "evaluate_candidate",
+          "promote_candidate",
+          "run_regression",
+          "write_evaluation"
+        ]
+      },
+      {
+        "module": "arm.gates",
+        "path": "arm/gates.py",
+        "imports": [
+          "__future__",
+          "arm",
+          "dataclasses",
+          "os",
+          "pathlib",
+          "shutil",
+          "subprocess",
+          "sys",
+          "tempfile"
+        ],
+        "internal_imports": [
+          "arm"
+        ],
+        "lines": 198,
+        "top_level_classes": [
+          "Gate"
+        ],
+        "top_level_functions": [
+          "_gate_env",
+          "_readable_copy",
+          "_resolve",
+          "_run",
+          "bandit_gate",
+          "code_gates",
+          "ruff_gate",
+          "run_gates",
+          "test_gate"
+        ]
+      },
+      {
+        "module": "arm.import_probe",
+        "path": "arm/import_probe.py",
+        "imports": [
+          "__future__",
+          "builtins",
+          "importlib.abc",
+          "json",
+          "sys"
+        ],
+        "internal_imports": [],
+        "lines": 115,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_prefixes",
+          "main",
+          "probe"
+        ]
+      },
+      {
+        "module": "arm.learning",
+        "path": "arm/learning.py",
+        "imports": [
+          "__future__"
+        ],
+        "internal_imports": [],
+        "lines": 42,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "prior_experience"
+        ]
+      },
+      {
+        "module": "arm.library",
+        "path": "arm/library.py",
+        "imports": [
+          "__future__",
+          "datetime",
+          "json",
+          "pathlib",
+          "re"
+        ],
+        "internal_imports": [],
+        "lines": 132,
+        "top_level_classes": [
+          "Hit",
+          "Library",
+          "LibraryError"
+        ],
+        "top_level_functions": [
+          "_tokens"
+        ]
+      },
+      {
+        "module": "arm.logs",
+        "path": "arm/logs.py",
+        "imports": [
+          "__future__",
+          "datetime",
+          "json",
+          "pathlib"
+        ],
+        "internal_imports": [],
+        "lines": 29,
+        "top_level_classes": [
+          "AttemptLog"
+        ],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.providers",
+        "path": "arm/providers/__init__.py",
+        "imports": [
+          "arm.providers.base",
+          "arm.providers.dry_run",
+          "arm.providers.gemini",
+          "arm.providers.opencode",
+          "arm.providers.registry_provider"
+        ],
+        "internal_imports": [
+          "arm.providers.base",
+          "arm.providers.dry_run",
+          "arm.providers.gemini",
+          "arm.providers.opencode",
+          "arm.providers.registry_provider"
+        ],
+        "lines": 16,
+        "top_level_classes": [],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.providers.adapters",
+        "path": "arm/providers/adapters.py",
+        "imports": [
+          "__future__",
+          "arm.providers",
+          "arm.providers.contract",
+          "datetime",
+          "email.utils",
+          "json",
+          "os",
+          "re",
+          "string",
+          "urllib.error",
+          "urllib.request"
+        ],
+        "internal_imports": [
+          "arm.providers",
+          "arm.providers.contract"
+        ],
+        "lines": 274,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_duration",
+          "_endpoint",
+          "_header_map",
+          "_headers",
+          "_message",
+          "_raise_for_status",
+          "_rate_limited",
+          "_reset_at",
+          "_seconds",
+          "_split",
+          "call",
+          "gemini_generate",
+          "openai_chat",
+          "urllib_transport"
+        ]
+      },
+      {
+        "module": "arm.providers.base",
+        "path": "arm/providers/base.py",
+        "imports": [
+          "__future__",
+          "dataclasses"
+        ],
+        "internal_imports": [],
+        "lines": 83,
+        "top_level_classes": [
+          "BuildResult",
+          "Provider",
+          "ProviderError"
+        ],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.providers.contract",
+        "path": "arm/providers/contract.py",
+        "imports": [
+          "__future__",
+          "dataclasses"
+        ],
+        "internal_imports": [],
+        "lines": 94,
+        "top_level_classes": [
+          "AuthFailed",
+          "BadResponse",
+          "Completion",
+          "ProviderConfiguration",
+          "ProviderError_",
+          "QuotaExhausted",
+          "RateLimited",
+          "RequestTimeout"
+        ],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.providers.dry_run",
+        "path": "arm/providers/dry_run.py",
+        "imports": [
+          "__future__",
+          "arm.providers",
+          "arm.providers.base",
+          "pathlib"
+        ],
+        "internal_imports": [
+          "arm.providers",
+          "arm.providers.base"
+        ],
+        "lines": 62,
+        "top_level_classes": [
+          "DryRunProvider"
+        ],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.providers.gemini",
+        "path": "arm/providers/gemini.py",
+        "imports": [
+          "__future__",
+          "arm.providers",
+          "arm.providers.base",
+          "arm.providers.toolcode",
+          "json",
+          "os",
+          "re",
+          "time",
+          "urllib.error",
+          "urllib.request"
+        ],
+        "internal_imports": [
+          "arm.providers",
+          "arm.providers.base",
+          "arm.providers.toolcode"
+        ],
+        "lines": 375,
+        "top_level_classes": [
+          "GeminiProvider"
+        ],
+        "top_level_functions": [
+          "_answer_text",
+          "_env_float",
+          "_env_int",
+          "_error_reason",
+          "_strip_fence",
+          "_truncate",
+          "_urllib_transport",
+          "build_different_prompt",
+          "build_prompt",
+          "build_reduced_prompt",
+          "build_repair_prompt",
+          "parse_tool_answer"
+        ]
+      },
+      {
+        "module": "arm.providers.opencode",
+        "path": "arm/providers/opencode.py",
+        "imports": [
+          "__future__",
+          "arm.providers",
+          "arm.providers.base",
+          "arm.providers.toolcode",
+          "json",
+          "os",
+          "pathlib",
+          "shutil",
+          "subprocess",
+          "tempfile",
+          "time"
+        ],
+        "internal_imports": [
+          "arm.providers",
+          "arm.providers.base",
+          "arm.providers.toolcode"
+        ],
+        "lines": 411,
+        "top_level_classes": [
+          "OpenCodeProvider"
+        ],
+        "top_level_functions": [
+          "_env_int",
+          "_tail",
+          "_truncate",
+          "build_different_prompt",
+          "build_prompt",
+          "build_reduced_prompt",
+          "build_repair_prompt",
+          "run_opencode",
+          "run_opencode_workspace",
+          "workspace_env"
+        ]
+      },
+      {
+        "module": "arm.providers.registry",
+        "path": "arm/providers/registry.py",
+        "imports": [
+          "__future__"
+        ],
+        "internal_imports": [],
+        "lines": 169,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "entries",
+          "find"
+        ]
+      },
+      {
+        "module": "arm.providers.registry_provider",
+        "path": "arm/providers/registry_provider.py",
+        "imports": [
+          "__future__",
+          "arm.providers",
+          "arm.providers.base",
+          "arm.providers.contract",
+          "arm.providers.gemini",
+          "arm.providers.rotation",
+          "arm.providers.toolcode",
+          "datetime",
+          "os",
+          "time"
+        ],
+        "internal_imports": [
+          "arm.providers",
+          "arm.providers.base",
+          "arm.providers.contract",
+          "arm.providers.gemini",
+          "arm.providers.rotation",
+          "arm.providers.toolcode"
+        ],
+        "lines": 244,
+        "top_level_classes": [
+          "RegistryProvider"
+        ],
+        "top_level_functions": [
+          "build_repair_prompt_for",
+          "ledger_snapshot"
+        ]
+      },
+      {
+        "module": "arm.providers.rotation",
+        "path": "arm/providers/rotation.py",
+        "imports": [
+          "__future__",
+          "dataclasses",
+          "datetime"
+        ],
+        "internal_imports": [],
+        "lines": 204,
+        "top_level_classes": [
+          "Choice",
+          "Ledger"
+        ],
+        "top_level_functions": [
+          "_budget_of",
+          "_moment",
+          "budget_id",
+          "choose",
+          "next_reset",
+          "window_key"
+        ]
+      },
+      {
+        "module": "arm.providers.seed_tools.dedupe_lines",
+        "path": "arm/providers/seed_tools/dedupe_lines.py",
+        "imports": [
+          "re"
+        ],
+        "internal_imports": [],
+        "lines": 49,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "run"
+        ]
+      },
+      {
+        "module": "arm.providers.toolcode",
+        "path": "arm/providers/toolcode.py",
+        "imports": [
+          "__future__",
+          "arm.providers",
+          "arm.providers.base",
+          "ast",
+          "json",
+          "re"
+        ],
+        "internal_imports": [
+          "arm.providers",
+          "arm.providers.base"
+        ],
+        "lines": 152,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "parse_answer",
+          "slug",
+          "task_brief",
+          "validate_tool"
+        ]
+      },
+      {
+        "module": "arm.report",
+        "path": "arm/report.py",
+        "imports": [
+          "__future__",
+          "arm.logs",
+          "arm.task",
+          "json",
+          "pathlib"
+        ],
+        "internal_imports": [
+          "arm.logs",
+          "arm.task"
+        ],
+        "lines": 188,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_from_attempt",
+          "_from_events",
+          "_gates_text",
+          "_routes_text",
+          "_tool_text",
+          "build_rows",
+          "read_records",
+          "render_markdown",
+          "task_paths",
+          "write_report"
+        ]
+      },
+      {
+        "module": "arm.runner",
+        "path": "arm/runner.py",
+        "imports": [
+          "__future__",
+          "arm",
+          "arm.learning",
+          "arm.library",
+          "arm.logs",
+          "arm.providers",
+          "arm.sources",
+          "arm.task",
+          "json",
+          "math",
+          "pathlib",
+          "time"
+        ],
+        "internal_imports": [
+          "arm",
+          "arm.learning",
+          "arm.library",
+          "arm.logs",
+          "arm.providers",
+          "arm.sources",
+          "arm.task"
+        ],
+        "lines": 653,
+        "top_level_classes": [
+          "TaskFailed",
+          "_Run"
+        ],
+        "top_level_functions": [
+          "_gate_record",
+          "_model_of",
+          "_pieces",
+          "_read",
+          "_sample",
+          "_write_candidate",
+          "log_lines",
+          "read_log",
+          "routes_by_task",
+          "run_all",
+          "run_task"
+        ]
+      },
+      {
+        "module": "arm.sandbox",
+        "path": "arm/sandbox.py",
+        "imports": [
+          "__future__",
+          "dataclasses",
+          "json",
+          "pathlib",
+          "shutil",
+          "subprocess",
+          "sys",
+          "tempfile"
+        ],
+        "internal_imports": [],
+        "lines": 309,
+        "top_level_classes": [
+          "TestResult"
+        ],
+        "top_level_functions": [
+          "_netns_available",
+          "environment_keys",
+          "run_isolated",
+          "run_isolated_chunks"
+        ]
+      },
+      {
+        "module": "arm.self_development",
+        "path": "arm/self_development.py",
+        "imports": [
+          "__future__",
+          "arm.architecture",
+          "arm.benchmark",
+          "arm.development_plan",
+          "arm.evolution",
+          "hashlib",
+          "json",
+          "pathlib",
+          "re",
+          "subprocess",
+          "sys"
+        ],
+        "internal_imports": [
+          "arm.architecture",
+          "arm.benchmark",
+          "arm.development_plan",
+          "arm.evolution"
+        ],
+        "lines": 417,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_changed_files",
+          "_exercises_created_tool",
+          "_inspect_agent_execution",
+          "_run_agent_test",
+          "build_evolution_prompt",
+          "evaluate_evolution",
+          "is_protected_path",
+          "prepare_evolution",
+          "scan_candidate_for_secrets",
+          "self_improve",
+          "tree_fingerprint",
+          "validate_candidate_integrity"
+        ]
+      },
+      {
+        "module": "arm.sources",
+        "path": "arm/sources.py",
+        "imports": [
+          "__future__",
+          "dataclasses",
+          "datetime",
+          "json",
+          "os",
+          "re",
+          "socket",
+          "urllib.error",
+          "urllib.parse",
+          "urllib.request"
+        ],
+        "internal_imports": [],
+        "lines": 552,
+        "top_level_classes": [
+          "GitHubSource",
+          "HttpTransport",
+          "HuggingFaceSource",
+          "PyPISource",
+          "Response",
+          "Source",
+          "SourceSearch",
+          "SourceUnreachable"
+        ],
+        "top_level_functions": [
+          "_iso",
+          "_lower",
+          "_reason",
+          "offline_requested",
+          "one_line",
+          "query_for",
+          "rate_limit",
+          "result",
+          "status",
+          "summarise",
+          "terms"
+        ]
+      },
+      {
+        "module": "arm.task",
+        "path": "arm/task.py",
+        "imports": [
+          "__future__",
+          "dataclasses",
+          "json",
+          "pathlib"
+        ],
+        "internal_imports": [],
+        "lines": 82,
+        "top_level_classes": [
+          "Task",
+          "TaskSpecError"
+        ],
+        "top_level_functions": []
+      }
+    ],
+    "dependency_graph": {
+      "arm": [],
+      "arm.__main__": [
+        "arm.cli"
+      ],
+      "arm.architecture": [],
+      "arm.benchmark": [
+        "arm.architecture"
+      ],
+      "arm.cli": [
+        "arm.architecture",
+        "arm.benchmark",
+        "arm.evolution",
+        "arm.library",
+        "arm.logs",
+        "arm.providers",
+        "arm.providers.registry_provider",
+        "arm.report",
+        "arm.runner",
+        "arm.self_development",
+        "arm.sources",
+        "arm.task"
+      ],
+      "arm.development_plan": [],
+      "arm.evolution": [],
+      "arm.gates": [
+        "arm"
+      ],
+      "arm.import_probe": [],
+      "arm.learning": [],
+      "arm.library": [],
+      "arm.logs": [],
+      "arm.providers": [
+        "arm.providers.base",
+        "arm.providers.dry_run",
+        "arm.providers.gemini",
+        "arm.providers.opencode",
+        "arm.providers.registry_provider"
+      ],
+      "arm.providers.adapters": [
+        "arm.providers",
+        "arm.providers.contract"
+      ],
+      "arm.providers.base": [],
+      "arm.providers.contract": [],
+      "arm.providers.dry_run": [
+        "arm.providers",
+        "arm.providers.base"
+      ],
+      "arm.providers.gemini": [
+        "arm.providers",
+        "arm.providers.base",
+        "arm.providers.toolcode"
+      ],
+      "arm.providers.opencode": [
+        "arm.providers",
+        "arm.providers.base",
+        "arm.providers.toolcode"
+      ],
+      "arm.providers.registry": [],
+      "arm.providers.registry_provider": [
+        "arm.providers",
+        "arm.providers.base",
+        "arm.providers.contract",
+        "arm.providers.gemini",
+        "arm.providers.rotation",
+        "arm.providers.toolcode"
+      ],
+      "arm.providers.rotation": [],
+      "arm.providers.seed_tools.dedupe_lines": [],
+      "arm.providers.toolcode": [
+        "arm.providers",
+        "arm.providers.base"
+      ],
+      "arm.report": [
+        "arm.logs",
+        "arm.task"
+      ],
+      "arm.runner": [
+        "arm",
+        "arm.learning",
+        "arm.library",
+        "arm.logs",
+        "arm.providers",
+        "arm.sources",
+        "arm.task"
+      ],
+      "arm.sandbox": [],
+      "arm.self_development": [
+        "arm.architecture",
+        "arm.benchmark",
+        "arm.development_plan",
+        "arm.evolution"
+      ],
+      "arm.sources": [],
+      "arm.task": []
+    },
+    "findings": [
+      {
+        "code": "high_fan_out",
+        "severity": "medium",
+        "module": "arm.cli",
+        "evidence": "12 internal imports",
+        "recommendation": "Review dependency direction and reduce coupling where responsibilities permit."
+      },
+      {
+        "code": "high_fan_out",
+        "severity": "medium",
+        "module": "arm.providers",
+        "evidence": "5 internal imports",
+        "recommendation": "Review dependency direction and reduce coupling where responsibilities permit."
+      },
+      {
+        "code": "high_fan_out",
+        "severity": "medium",
+        "module": "arm.providers.registry_provider",
+        "evidence": "6 internal imports",
+        "recommendation": "Review dependency direction and reduce coupling where responsibilities permit."
+      },
+      {
+        "code": "large_module",
+        "severity": "medium",
+        "module": "arm.runner",
+        "evidence": "653 source lines",
+        "recommendation": "Review cohesive responsibilities and extract independently testable units."
+      },
+      {
+        "code": "high_fan_out",
+        "severity": "medium",
+        "module": "arm.runner",
+        "evidence": "7 internal imports",
+        "recommendation": "Review dependency direction and reduce coupling where responsibilities permit."
+      },
+      {
+        "code": "high_fan_out",
+        "severity": "medium",
+        "module": "arm.self_development",
+        "evidence": "4 internal imports",
+        "recommendation": "Review dependency direction and reduce coupling where responsibilities permit."
+      },
+      {
+        "code": "large_module",
+        "severity": "medium",
+        "module": "arm.sources",
+        "evidence": "552 source lines",
+        "recommendation": "Review cohesive responsibilities and extract independently testable units."
+      },
+      {
+        "code": "dependency_cycle",
+        "severity": "high",
+        "module": "arm.providers",
+        "evidence": "component of 6: arm.providers, arm.providers.dry_run, arm.providers.gemini, arm.providers.opencode, arm.providers.registry_provider, arm.providers.toolcode",
+        "recommendation": "Break the cycle by extracting a shared contract or reversing the dependency."
+      }
+    ]
+  },
+  "candidate_architecture": {
+    "schema_version": 1,
+    "scope": "static Python import and AST inspection under arm/",
+    "limitations": [
+      "Dynamic imports and runtime call edges are not inferred.",
+      "Import presence does not prove execution or coupling at runtime."
+    ],
+    "summary": {
+      "python_modules": 32,
+      "internal_edges": 47,
+      "findings": 6
+    },
+    "modules": [
+      {
+        "module": "arm",
+        "path": "arm/__init__.py",
+        "imports": [],
+        "internal_imports": [],
+        "lines": 8,
+        "top_level_classes": [],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.__main__",
+        "path": "arm/__main__.py",
+        "imports": [
+          "arm.cli"
+        ],
+        "internal_imports": [
+          "arm.cli"
+        ],
+        "lines": 4,
+        "top_level_classes": [],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.agent_tools",
+        "path": "arm/agent_tools/__init__.py",
+        "imports": [],
+        "internal_imports": [],
+        "lines": 1,
+        "top_level_classes": [],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.agent_tools.architecture_check",
+        "path": "arm/agent_tools/architecture_check.py",
+        "imports": [
+          "__future__",
+          "argparse",
+          "arm.architecture",
+          "json",
+          "pathlib"
+        ],
+        "internal_imports": [
+          "arm.architecture"
+        ],
+        "lines": 97,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "architecture_penalty",
+          "check_tree",
+          "diff_reports",
+          "finding_id",
+          "finding_ids",
+          "main"
+        ]
+      },
+      {
+        "module": "arm.architecture",
+        "path": "arm/architecture.py",
+        "imports": [
+          "__future__",
+          "ast",
+          "json",
+          "pathlib",
+          "subprocess",
+          "sys"
+        ],
+        "internal_imports": [],
+        "lines": 240,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_cyclic_components",
+          "_imports",
+          "_module_name",
+          "_relative_prefix",
+          "_relative_submodules",
+          "inspect_architecture",
+          "operational_import_check",
+          "write_architecture_report"
+        ]
+      },
+      {
+        "module": "arm.benchmark",
+        "path": "arm/benchmark.py",
+        "imports": [
+          "__future__",
+          "arm.architecture",
+          "json",
+          "os",
+          "pathlib",
+          "shutil",
+          "statistics",
+          "subprocess",
+          "sys",
+          "tempfile",
+          "time"
+        ],
+        "internal_imports": [
+          "arm.architecture"
+        ],
+        "lines": 310,
+        "top_level_classes": [
+          "_OfflineSearch"
+        ],
+        "top_level_functions": [
+          "_architecture_penalty",
+          "_finding_identity",
+          "_run_once",
+          "compare_benchmarks",
+          "run_benchmark",
+          "run_benchmark_pair"
+        ]
+      },
+      {
+        "module": "arm.cli",
+        "path": "arm/cli.py",
+        "imports": [
+          "__future__",
+          "argparse",
+          "arm.architecture",
+          "arm.benchmark",
+          "arm.evolution",
+          "arm.library",
+          "arm.logs",
+          "arm.providers",
+          "arm.providers.registry_provider",
+          "arm.report",
+          "arm.runner",
+          "arm.self_development",
+          "arm.sources",
+          "arm.task",
+          "json",
+          "pathlib",
+          "sys"
+        ],
+        "internal_imports": [
+          "arm.architecture",
+          "arm.benchmark",
+          "arm.evolution",
+          "arm.library",
+          "arm.logs",
+          "arm.providers",
+          "arm.providers.registry_provider",
+          "arm.report",
+          "arm.runner",
+          "arm.self_development",
+          "arm.sources",
+          "arm.task"
+        ],
+        "lines": 326,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_print_result",
+          "_print_search",
+          "_print_sources",
+          "main"
+        ]
+      },
+      {
+        "module": "arm.development_plan",
+        "path": "arm/development_plan.py",
+        "imports": [
+          "__future__",
+          "json",
+          "pathlib"
+        ],
+        "internal_imports": [],
+        "lines": 113,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "build_development_plan",
+          "write_development_plan"
+        ]
+      },
+      {
+        "module": "arm.evolution",
+        "path": "arm/evolution.py",
+        "imports": [
+          "__future__",
+          "json",
+          "os",
+          "pathlib",
+          "shutil",
+          "subprocess",
+          "sys",
+          "time"
+        ],
+        "internal_imports": [],
+        "lines": 144,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_ignore",
+          "_validate_separate_workspace",
+          "clean_env",
+          "compare_candidate",
+          "create_candidate",
+          "evaluate_candidate",
+          "promote_candidate",
+          "run_regression",
+          "write_evaluation"
+        ]
+      },
+      {
+        "module": "arm.gates",
+        "path": "arm/gates.py",
+        "imports": [
+          "__future__",
+          "arm",
+          "dataclasses",
+          "os",
+          "pathlib",
+          "shutil",
+          "subprocess",
+          "sys",
+          "tempfile"
+        ],
+        "internal_imports": [
+          "arm"
+        ],
+        "lines": 198,
+        "top_level_classes": [
+          "Gate"
+        ],
+        "top_level_functions": [
+          "_gate_env",
+          "_readable_copy",
+          "_resolve",
+          "_run",
+          "bandit_gate",
+          "code_gates",
+          "ruff_gate",
+          "run_gates",
+          "test_gate"
+        ]
+      },
+      {
+        "module": "arm.import_probe",
+        "path": "arm/import_probe.py",
+        "imports": [
+          "__future__",
+          "builtins",
+          "importlib.abc",
+          "json",
+          "sys"
+        ],
+        "internal_imports": [],
+        "lines": 115,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_prefixes",
+          "main",
+          "probe"
+        ]
+      },
+      {
+        "module": "arm.learning",
+        "path": "arm/learning.py",
+        "imports": [
+          "__future__"
+        ],
+        "internal_imports": [],
+        "lines": 42,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "prior_experience"
+        ]
+      },
+      {
+        "module": "arm.library",
+        "path": "arm/library.py",
+        "imports": [
+          "__future__",
+          "datetime",
+          "json",
+          "pathlib",
+          "re"
+        ],
+        "internal_imports": [],
+        "lines": 132,
+        "top_level_classes": [
+          "Hit",
+          "Library",
+          "LibraryError"
+        ],
+        "top_level_functions": [
+          "_tokens"
+        ]
+      },
+      {
+        "module": "arm.logs",
+        "path": "arm/logs.py",
+        "imports": [
+          "__future__",
+          "datetime",
+          "json",
+          "pathlib"
+        ],
+        "internal_imports": [],
+        "lines": 29,
+        "top_level_classes": [
+          "AttemptLog"
+        ],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.providers",
+        "path": "arm/providers/__init__.py",
+        "imports": [
+          "importlib"
+        ],
+        "internal_imports": [],
+        "lines": 36,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "__dir__",
+          "__getattr__"
+        ]
+      },
+      {
+        "module": "arm.providers.adapters",
+        "path": "arm/providers/adapters.py",
+        "imports": [
+          "__future__",
+          "arm.providers",
+          "arm.providers.contract",
+          "datetime",
+          "email.utils",
+          "json",
+          "os",
+          "re",
+          "string",
+          "urllib.error",
+          "urllib.request"
+        ],
+        "internal_imports": [
+          "arm.providers",
+          "arm.providers.contract"
+        ],
+        "lines": 274,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_duration",
+          "_endpoint",
+          "_header_map",
+          "_headers",
+          "_message",
+          "_raise_for_status",
+          "_rate_limited",
+          "_reset_at",
+          "_seconds",
+          "_split",
+          "call",
+          "gemini_generate",
+          "openai_chat",
+          "urllib_transport"
+        ]
+      },
+      {
+        "module": "arm.providers.base",
+        "path": "arm/providers/base.py",
+        "imports": [
+          "__future__",
+          "dataclasses"
+        ],
+        "internal_imports": [],
+        "lines": 83,
+        "top_level_classes": [
+          "BuildResult",
+          "Provider",
+          "ProviderError"
+        ],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.providers.contract",
+        "path": "arm/providers/contract.py",
+        "imports": [
+          "__future__",
+          "dataclasses"
+        ],
+        "internal_imports": [],
+        "lines": 94,
+        "top_level_classes": [
+          "AuthFailed",
+          "BadResponse",
+          "Completion",
+          "ProviderConfiguration",
+          "ProviderError_",
+          "QuotaExhausted",
+          "RateLimited",
+          "RequestTimeout"
+        ],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.providers.dry_run",
+        "path": "arm/providers/dry_run.py",
+        "imports": [
+          "__future__",
+          "arm.providers",
+          "arm.providers.base",
+          "pathlib"
+        ],
+        "internal_imports": [
+          "arm.providers",
+          "arm.providers.base"
+        ],
+        "lines": 62,
+        "top_level_classes": [
+          "DryRunProvider"
+        ],
+        "top_level_functions": []
+      },
+      {
+        "module": "arm.providers.gemini",
+        "path": "arm/providers/gemini.py",
+        "imports": [
+          "__future__",
+          "arm.providers",
+          "arm.providers.base",
+          "arm.providers.toolcode",
+          "json",
+          "os",
+          "re",
+          "time",
+          "urllib.error",
+          "urllib.request"
+        ],
+        "internal_imports": [
+          "arm.providers",
+          "arm.providers.base",
+          "arm.providers.toolcode"
+        ],
+        "lines": 375,
+        "top_level_classes": [
+          "GeminiProvider"
+        ],
+        "top_level_functions": [
+          "_answer_text",
+          "_env_float",
+          "_env_int",
+          "_error_reason",
+          "_strip_fence",
+          "_truncate",
+          "_urllib_transport",
+          "build_different_prompt",
+          "build_prompt",
+          "build_reduced_prompt",
+          "build_repair_prompt",
+          "parse_tool_answer"
+        ]
+      },
+      {
+        "module": "arm.providers.opencode",
+        "path": "arm/providers/opencode.py",
+        "imports": [
+          "__future__",
+          "arm.providers",
+          "arm.providers.base",
+          "arm.providers.toolcode",
+          "json",
+          "os",
+          "pathlib",
+          "shutil",
+          "subprocess",
+          "tempfile",
+          "time"
+        ],
+        "internal_imports": [
+          "arm.providers",
+          "arm.providers.base",
+          "arm.providers.toolcode"
+        ],
+        "lines": 411,
+        "top_level_classes": [
+          "OpenCodeProvider"
+        ],
+        "top_level_functions": [
+          "_env_int",
+          "_tail",
+          "_truncate",
+          "build_different_prompt",
+          "build_prompt",
+          "build_reduced_prompt",
+          "build_repair_prompt",
+          "run_opencode",
+          "run_opencode_workspace",
+          "workspace_env"
+        ]
+      },
+      {
+        "module": "arm.providers.registry",
+        "path": "arm/providers/registry.py",
+        "imports": [
+          "__future__"
+        ],
+        "internal_imports": [],
+        "lines": 169,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "entries",
+          "find"
+        ]
+      },
+      {
+        "module": "arm.providers.registry_provider",
+        "path": "arm/providers/registry_provider.py",
+        "imports": [
+          "__future__",
+          "arm.providers",
+          "arm.providers.base",
+          "arm.providers.contract",
+          "arm.providers.gemini",
+          "arm.providers.rotation",
+          "arm.providers.toolcode",
+          "datetime",
+          "os",
+          "time"
+        ],
+        "internal_imports": [
+          "arm.providers",
+          "arm.providers.base",
+          "arm.providers.contract",
+          "arm.providers.gemini",
+          "arm.providers.rotation",
+          "arm.providers.toolcode"
+        ],
+        "lines": 244,
+        "top_level_classes": [
+          "RegistryProvider"
+        ],
+        "top_level_functions": [
+          "build_repair_prompt_for",
+          "ledger_snapshot"
+        ]
+      },
+      {
+        "module": "arm.providers.rotation",
+        "path": "arm/providers/rotation.py",
+        "imports": [
+          "__future__",
+          "dataclasses",
+          "datetime"
+        ],
+        "internal_imports": [],
+        "lines": 204,
+        "top_level_classes": [
+          "Choice",
+          "Ledger"
+        ],
+        "top_level_functions": [
+          "_budget_of",
+          "_moment",
+          "budget_id",
+          "choose",
+          "next_reset",
+          "window_key"
+        ]
+      },
+      {
+        "module": "arm.providers.seed_tools.dedupe_lines",
+        "path": "arm/providers/seed_tools/dedupe_lines.py",
+        "imports": [
+          "re"
+        ],
+        "internal_imports": [],
+        "lines": 49,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "run"
+        ]
+      },
+      {
+        "module": "arm.providers.toolcode",
+        "path": "arm/providers/toolcode.py",
+        "imports": [
+          "__future__",
+          "arm.providers",
+          "arm.providers.base",
+          "ast",
+          "json",
+          "re"
+        ],
+        "internal_imports": [
+          "arm.providers",
+          "arm.providers.base"
+        ],
+        "lines": 152,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "parse_answer",
+          "slug",
+          "task_brief",
+          "validate_tool"
+        ]
+      },
+      {
+        "module": "arm.report",
+        "path": "arm/report.py",
+        "imports": [
+          "__future__",
+          "arm.logs",
+          "arm.task",
+          "json",
+          "pathlib"
+        ],
+        "internal_imports": [
+          "arm.logs",
+          "arm.task"
+        ],
+        "lines": 188,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_from_attempt",
+          "_from_events",
+          "_gates_text",
+          "_routes_text",
+          "_tool_text",
+          "build_rows",
+          "read_records",
+          "render_markdown",
+          "task_paths",
+          "write_report"
+        ]
+      },
+      {
+        "module": "arm.runner",
+        "path": "arm/runner.py",
+        "imports": [
+          "__future__",
+          "arm",
+          "arm.learning",
+          "arm.library",
+          "arm.logs",
+          "arm.providers",
+          "arm.sources",
+          "arm.task",
+          "json",
+          "math",
+          "pathlib",
+          "time"
+        ],
+        "internal_imports": [
+          "arm",
+          "arm.learning",
+          "arm.library",
+          "arm.logs",
+          "arm.providers",
+          "arm.sources",
+          "arm.task"
+        ],
+        "lines": 653,
+        "top_level_classes": [
+          "TaskFailed",
+          "_Run"
+        ],
+        "top_level_functions": [
+          "_gate_record",
+          "_model_of",
+          "_pieces",
+          "_read",
+          "_sample",
+          "_write_candidate",
+          "log_lines",
+          "read_log",
+          "routes_by_task",
+          "run_all",
+          "run_task"
+        ]
+      },
+      {
+        "module": "arm.sandbox",
+        "path": "arm/sandbox.py",
+        "imports": [
+          "__future__",
+          "dataclasses",
+          "json",
+          "pathlib",
+          "shutil",
+          "subprocess",
+          "sys",
+          "tempfile"
+        ],
+        "internal_imports": [],
+        "lines": 309,
+        "top_level_classes": [
+          "TestResult"
+        ],
+        "top_level_functions": [
+          "_netns_available",
+          "environment_keys",
+          "run_isolated",
+          "run_isolated_chunks"
+        ]
+      },
+      {
+        "module": "arm.self_development",
+        "path": "arm/self_development.py",
+        "imports": [
+          "__future__",
+          "arm.architecture",
+          "arm.benchmark",
+          "arm.development_plan",
+          "arm.evolution",
+          "hashlib",
+          "json",
+          "pathlib",
+          "re",
+          "subprocess",
+          "sys"
+        ],
+        "internal_imports": [
+          "arm.architecture",
+          "arm.benchmark",
+          "arm.development_plan",
+          "arm.evolution"
+        ],
+        "lines": 429,
+        "top_level_classes": [],
+        "top_level_functions": [
+          "_changed_files",
+          "_exercises_created_tool",
+          "_inspect_agent_execution",
+          "_run_agent_test",
+          "build_evolution_prompt",
+          "evaluate_evolution",
+          "is_protected_path",
+          "prepare_evolution",
+          "scan_candidate_for_secrets",
+          "self_improve",
+          "tree_fingerprint",
+          "validate_candidate_integrity"
+        ]
+      },
+      {
+        "module": "arm.sources",
+        "path": "arm/sources.py",
+        "imports": [
+          "__future__",
+          "dataclasses",
+          "datetime",
+          "json",
+          "os",
+          "re",
+          "socket",
+          "urllib.error",
+          "urllib.parse",
+          "urllib.request"
+        ],
+        "internal_imports": [],
+        "lines": 552,
+        "top_level_classes": [
+          "GitHubSource",
+          "HttpTransport",
+          "HuggingFaceSource",
+          "PyPISource",
+          "Response",
+          "Source",
+          "SourceSearch",
+          "SourceUnreachable"
+        ],
+        "top_level_functions": [
+          "_iso",
+          "_lower",
+          "_reason",
+          "offline_requested",
+          "one_line",
+          "query_for",
+          "rate_limit",
+          "result",
+          "status",
+          "summarise",
+          "terms"
+        ]
+      },
+      {
+        "module": "arm.task",
+        "path": "arm/task.py",
+        "imports": [
+          "__future__",
+          "dataclasses",
+          "json",
+          "pathlib"
+        ],
+        "internal_imports": [],
+        "lines": 82,
+        "top_level_classes": [
+          "Task",
+          "TaskSpecError"
+        ],
+        "top_level_functions": []
+      }
+    ],
+    "dependency_graph": {
+      "arm": [],
+      "arm.__main__": [
+        "arm.cli"
+      ],
+      "arm.agent_tools": [],
+      "arm.agent_tools.architecture_check": [
+        "arm.architecture"
+      ],
+      "arm.architecture": [],
+      "arm.benchmark": [
+        "arm.architecture"
+      ],
+      "arm.cli": [
+        "arm.architecture",
+        "arm.benchmark",
+        "arm.evolution",
+        "arm.library",
+        "arm.logs",
+        "arm.providers",
+        "arm.providers.registry_provider",
+        "arm.report",
+        "arm.runner",
+        "arm.self_development",
+        "arm.sources",
+        "arm.task"
+      ],
+      "arm.development_plan": [],
+      "arm.evolution": [],
+      "arm.gates": [
+        "arm"
+      ],
+      "arm.import_probe": [],
+      "arm.learning": [],
+      "arm.library": [],
+      "arm.logs": [],
+      "arm.providers": [],
+      "arm.providers.adapters": [
+        "arm.providers",
+        "arm.providers.contract"
+      ],
+      "arm.providers.base": [],
+      "arm.providers.contract": [],
+      "arm.providers.dry_run": [
+        "arm.providers",
+        "arm.providers.base"
+      ],
+      "arm.providers.gemini": [
+        "arm.providers",
+        "arm.providers.base",
+        "arm.providers.toolcode"
+      ],
+      "arm.providers.opencode": [
+        "arm.providers",
+        "arm.providers.base",
+        "arm.providers.toolcode"
+      ],
+      "arm.providers.registry": [],
+      "arm.providers.registry_provider": [
+        "arm.providers",
+        "arm.providers.base",
+        "arm.providers.contract",
+        "arm.providers.gemini",
+        "arm.providers.rotation",
+        "arm.providers.toolcode"
+      ],
+      "arm.providers.rotation": [],
+      "arm.providers.seed_tools.dedupe_lines": [],
+      "arm.providers.toolcode": [
+        "arm.providers",
+        "arm.providers.base"
+      ],
+      "arm.report": [
+        "arm.logs",
+        "arm.task"
+      ],
+      "arm.runner": [
+        "arm",
+        "arm.learning",
+        "arm.library",
+        "arm.logs",
+        "arm.providers",
+        "arm.sources",
+        "arm.task"
+      ],
+      "arm.sandbox": [],
+      "arm.self_development": [
+        "arm.architecture",
+        "arm.benchmark",
+        "arm.development_plan",
+        "arm.evolution"
+      ],
+      "arm.sources": [],
+      "arm.task": []
+    },
+    "findings": [
+      {
+        "code": "high_fan_out",
+        "severity": "medium",
+        "module": "arm.cli",
+        "evidence": "12 internal imports",
+        "recommendation": "Review dependency direction and reduce coupling where responsibilities permit."
+      },
+      {
+        "code": "high_fan_out",
+        "severity": "medium",
+        "module": "arm.providers.registry_provider",
+        "evidence": "6 internal imports",
+        "recommendation": "Review dependency direction and reduce coupling where responsibilities permit."
+      },
+      {
+        "code": "large_module",
+        "severity": "medium",
+        "module": "arm.runner",
+        "evidence": "653 source lines",
+        "recommendation": "Review cohesive responsibilities and extract independently testable units."
+      },
+      {
+        "code": "high_fan_out",
+        "severity": "medium",
+        "module": "arm.runner",
+        "evidence": "7 internal imports",
+        "recommendation": "Review dependency direction and reduce coupling where responsibilities permit."
+      },
+      {
+        "code": "high_fan_out",
+        "severity": "medium",
+        "module": "arm.self_development",
+        "evidence": "4 internal imports",
+        "recommendation": "Review dependency direction and reduce coupling where responsibilities permit."
+      },
+      {
+        "code": "large_module",
+        "severity": "medium",
+        "module": "arm.sources",
+        "evidence": "552 source lines",
+        "recommendation": "Review cohesive responsibilities and extract independently testable units."
+      }
+    ]
+  },
+  "baseline_benchmark": {
+    "benchmark_version": 3,
+    "repetitions": 2,
+    "tasks_total": 2,
+    "tasks_passed": 2,
+    "exact_matches": 2,
+    "success_rate": 1.0,
+    "exact_match_rate": 1.0,
+    "reuse_rate": 0.5,
+    "reused_tasks": 1,
+    "built_tasks": 1,
+    "model_calls": 0,
+    "median_duration_ms": 923.1,
+    "duration_spread_ms": [
+      919.13,
+      927.06
+    ],
+    "trial_durations_ms": [
+      919.13,
+      927.06
+    ],
+    "architecture_penalty": 10,
+    "architecture_findings": 8,
+    "architecture_findings_detail": [
+      {
+        "id": "high_fan_out:arm.cli",
+        "code": "high_fan_out",
+        "module": "arm.cli",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.providers",
+        "code": "high_fan_out",
+        "module": "arm.providers",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.providers.registry_provider",
+        "code": "high_fan_out",
+        "module": "arm.providers.registry_provider",
+        "severity": "medium"
+      },
+      {
+        "id": "large_module:arm.runner",
+        "code": "large_module",
+        "module": "arm.runner",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.runner",
+        "code": "high_fan_out",
+        "module": "arm.runner",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.self_development",
+        "code": "high_fan_out",
+        "module": "arm.self_development",
+        "severity": "medium"
+      },
+      {
+        "id": "large_module:arm.sources",
+        "code": "large_module",
+        "module": "arm.sources",
+        "severity": "medium"
+      },
+      {
+        "id": "dependency_cycle:arm.providers",
+        "code": "dependency_cycle",
+        "module": "arm.providers",
+        "severity": "high"
+      }
+    ],
+    "scope": {
+      "task_files": [
+        "001-dedupe-supplier-emails.task.json",
+        "002-dedupe-visited-urls.task.json"
+      ],
+      "statement": "dry-run seed tasks only: regression safety, byte-exact acceptance, tool reuse, model calls and suite time. Not a measure of general task capability.",
+      "cannot_measure": [
+        "general task capability outside the two seed tasks",
+        "the ten trial tasks under tasks/trials (they need a model provider)",
+        "real-world robustness, latency against a live model, or output quality"
+      ]
+    }
+  },
+  "baseline_benchmark_prepare": {
+    "benchmark_version": 2,
+    "repetitions": 3,
+    "tasks_total": 2,
+    "tasks_passed": 2,
+    "exact_matches": 2,
+    "success_rate": 1.0,
+    "exact_match_rate": 1.0,
+    "reuse_rate": 0.5,
+    "reused_tasks": 1,
+    "built_tasks": 1,
+    "model_calls": 0,
+    "median_duration_ms": 646.67,
+    "architecture_penalty": 10,
+    "architecture_findings": 8,
+    "architecture_findings_detail": [
+      {
+        "id": "high_fan_out:arm.cli",
+        "code": "high_fan_out",
+        "module": "arm.cli",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.providers",
+        "code": "high_fan_out",
+        "module": "arm.providers",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.providers.registry_provider",
+        "code": "high_fan_out",
+        "module": "arm.providers.registry_provider",
+        "severity": "medium"
+      },
+      {
+        "id": "large_module:arm.runner",
+        "code": "large_module",
+        "module": "arm.runner",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.runner",
+        "code": "high_fan_out",
+        "module": "arm.runner",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.self_development",
+        "code": "high_fan_out",
+        "module": "arm.self_development",
+        "severity": "medium"
+      },
+      {
+        "id": "large_module:arm.sources",
+        "code": "large_module",
+        "module": "arm.sources",
+        "severity": "medium"
+      },
+      {
+        "id": "dependency_cycle:arm.providers",
+        "code": "dependency_cycle",
+        "module": "arm.providers",
+        "severity": "high"
+      }
+    ],
+    "trial_durations_ms": [
+      1418.1,
+      646.67,
+      633.09
+    ],
+    "scope": {
+      "task_files": [
+        "001-dedupe-supplier-emails.task.json",
+        "002-dedupe-visited-urls.task.json"
+      ],
+      "statement": "dry-run seed tasks only: regression safety, byte-exact acceptance, tool reuse, model calls and suite time. Not a measure of general task capability.",
+      "cannot_measure": [
+        "general task capability outside the two seed tasks",
+        "the ten trial tasks under tasks/trials (they need a model provider)",
+        "real-world robustness, latency against a live model, or output quality"
+      ]
+    },
+    "valid_for_comparison": false,
+    "superseded_by": "benchmark_window"
+  },
+  "benchmark_window": {
+    "rounds": 2,
+    "order": [
+      "baseline",
+      "candidate",
+      "candidate",
+      "baseline"
+    ],
+    "samples_ms": {
+      "baseline": [
+        919.13,
+        927.06
+      ],
+      "candidate": [
+        886.83,
+        854.92
+      ]
+    },
+    "same_window": true
+  },
+  "candidate_benchmark": {
+    "benchmark_version": 3,
+    "repetitions": 2,
+    "tasks_total": 2,
+    "tasks_passed": 2,
+    "exact_matches": 2,
+    "success_rate": 1.0,
+    "exact_match_rate": 1.0,
+    "reuse_rate": 0.5,
+    "reused_tasks": 1,
+    "built_tasks": 1,
+    "model_calls": 0,
+    "median_duration_ms": 870.88,
+    "duration_spread_ms": [
+      854.92,
+      886.83
+    ],
+    "trial_durations_ms": [
+      886.83,
+      854.92
+    ],
+    "architecture_penalty": 6,
+    "architecture_findings": 6,
+    "architecture_findings_detail": [
+      {
+        "id": "high_fan_out:arm.cli",
+        "code": "high_fan_out",
+        "module": "arm.cli",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.providers.registry_provider",
+        "code": "high_fan_out",
+        "module": "arm.providers.registry_provider",
+        "severity": "medium"
+      },
+      {
+        "id": "large_module:arm.runner",
+        "code": "large_module",
+        "module": "arm.runner",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.runner",
+        "code": "high_fan_out",
+        "module": "arm.runner",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.self_development",
+        "code": "high_fan_out",
+        "module": "arm.self_development",
+        "severity": "medium"
+      },
+      {
+        "id": "large_module:arm.sources",
+        "code": "large_module",
+        "module": "arm.sources",
+        "severity": "medium"
+      }
+    ],
+    "scope": {
+      "task_files": [
+        "001-dedupe-supplier-emails.task.json",
+        "002-dedupe-visited-urls.task.json"
+      ],
+      "statement": "dry-run seed tasks only: regression safety, byte-exact acceptance, tool reuse, model calls and suite time. Not a measure of general task capability.",
+      "cannot_measure": [
+        "general task capability outside the two seed tasks",
+        "the ten trial tasks under tasks/trials (they need a model provider)",
+        "real-world robustness, latency against a live model, or output quality"
+      ]
+    }
+  },
+  "regression": {
+    "baseline": {
+      "passed": true,
+      "returncode": 0,
+      "duration_ms": 16850.43,
+      "output": "........................................................................s.........................................s...........................................................................................s.....................\n----------------------------------------------------------------------\nRan 228 tests in 16.424s\n\nOK (skipped=3)\n",
+      "command": [
+        "/workspace/venv/bin/python",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests"
+      ],
+      "root": "/workspace/ARM"
+    },
+    "candidate": {
+      "passed": true,
+      "returncode": 0,
+      "duration_ms": 15377.66,
+      "output": "..................................................................................s.........................................s...................................................s.......................................s.....................\n----------------------------------------------------------------------\nRan 238 tests in 14.977s\n\nOK (skipped=4)\n",
+      "command": [
+        "/workspace/venv/bin/python",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests"
+      ],
+      "root": "/tmp/cand-gen3c"
+    },
+    "comparison": {
+      "accepted": true,
+      "reasons": [],
+      "baseline_duration_ms": 16850.43,
+      "candidate_duration_ms": 15377.66,
+      "duration_delta_ms": -1472.77,
+      "slowdown_tolerance": 0.1
+    }
+  },
+  "benchmark_comparison": {
+    "accepted": true,
+    "reasons": [],
+    "improved": true,
+    "structural_improvement": true,
+    "resolved_architecture_findings": [
+      "dependency_cycle:arm.providers",
+      "high_fan_out:arm.providers"
+    ],
+    "introduced_architecture_findings": [],
+    "timing_gain_beats_baseline_spread": true,
+    "baseline": {
+      "tasks_passed": 2,
+      "exact_matches": 2,
+      "reuse_rate": 0.5,
+      "architecture_penalty": 10,
+      "median_duration_ms": 923.1
+    },
+    "candidate": {
+      "tasks_passed": 2,
+      "exact_matches": 2,
+      "reuse_rate": 0.5,
+      "architecture_penalty": 6,
+      "median_duration_ms": 870.88
+    }
+  },
+  "operational": {
+    "target": "arm.providers.adapters",
+    "baseline": {
+      "ok": false,
+      "loaded_count": 12,
+      "reentrant_count": 1,
+      "reentrant_imports": [
+        {
+          "requester": "arm.providers.registry_provider",
+          "requested": "arm.providers",
+          "still_initialising": "arm.providers"
+        }
+      ],
+      "error": null,
+      "returncode": 1
+    },
+    "candidate": {
+      "ok": true,
+      "loaded_count": 4,
+      "reentrant_count": 0,
+      "reentrant_imports": [],
+      "error": null,
+      "returncode": 0
+    },
+    "reasons": [],
+    "passed": true
+  },
+  "operational_cycle_proven": true,
+  "proposal": {
+    "model": "opencode/deepseek-v4.1-flash-free",
+    "changed_files": [
+      "arm/providers/__init__.py",
+      "arm/agent_tools/architecture_check.py",
+      "tests/test_architecture_check.py",
+      "development/plan.json"
+    ],
+    "slices": 3,
+    "seconds": 325.0,
+    "returncode": 124,
+    "note": "three opencode slices; the last hit its per-call timeout after writing its changes. Candidate rebuilt with the fixed harness; the model's files copied in unchanged. Two interleaved benchmark rounds: this environment could not hold three plus two suites."
+  },
+  "agent_execution": {
+    "plan_modified": true,
+    "completed_tasks": [
+      {
+        "id": "PROV-001",
+        "title": "Break the eager provider package re-export cycle",
+        "rationale": "arm.providers is the only high-severity finding: its __init__ eagerly imports every provider implementation while those modules import the package, producing a cyclic component of six modules and also pushing the package over the fan-out threshold. Lazy public re-exports remove the eager dependency without changing the public provider interface.",
+        "priority": "high",
+        "dependencies": [],
+        "status": "completed",
+        "acceptance_criteria": [
+          "inspect_architecture on the candidate has no dependency_cycle:arm.providers and no high_fan_out:arm.providers finding.",
+          "No named architecture finding is introduced and the weighted penalty does not exceed the baseline of 10.",
+          "Importing arm.providers does not eagerly load dry_run, gemini, opencode or registry_provider, while public names and submodule imports still resolve.",
+          "The new regression test file exercises both the lazy provider behavior and the architecture check tool, and runs offline."
+        ],
+        "evidence": [
+          "arm/providers/__init__.py",
+          "arm/agent_tools/architecture_check.py",
+          "tests/test_architecture_check.py"
+        ]
+      },
+      {
+        "id": "TOOL-001",
+        "title": "Add an offline architecture finding comparison tool",
+        "rationale": "The benchmark exposes named finding identities but there was no local helper to compare two repository trees directly or reject introduced findings while checking penalty movement. The helper supports verifying this change and future structural work; the tool itself is not claimed to change any benchmark number.",
+        "priority": "medium",
+        "dependencies": [
+          "PROV-001"
+        ],
+        "status": "completed",
+        "acceptance_criteria": [
+          "arm/agent_tools/architecture_check.py reports stable code:module finding identities, weighted penalty, resolved/introduced findings and a no_worse result.",
+          "Its command line prints JSON and exits non-zero when a candidate introduces a finding or raises the penalty.",
+          "tests/test_architecture_check.py imports the tool, asserts on its behavior, covers both temporary trees and the CLI, and passes under the candidate test suite.",
+          "The tool uses only the local architecture inspector and performs no network or filesystem writes outside temporary test directories."
+        ],
+        "evidence": [
+          "arm/agent_tools/architecture_check.py",
+          "tests/test_architecture_check.py"
+        ]
+      }
+    ],
+    "tasks_citing_created_tool": [
+      "PROV-001",
+      "TOOL-001"
+    ],
+    "created_tools": [
+      "arm/agent_tools/architecture_check.py"
+    ],
+    "new_test_files": [
+      "tests/test_architecture_check.py"
+    ],
+    "tests": [
+      {
+        "test": "tests/test_architecture_check.py",
+        "imports_created_tool": true,
+        "tool_names_referenced": [
+          "architecture_check"
+        ],
+        "has_assertions": true,
+        "execution": {
+          "module": "tests.test_architecture_check",
+          "passed": true,
+          "returncode": 0,
+          "tests_run": 10,
+          "output": "..........\n----------------------------------------------------------------------\nRan 10 tests in 0.136s\n\nOK\n"
+        },
+        "passed": true
+      }
+    ],
+    "passed": true,
+    "failures": []
+  },
+  "development_plan": {
+    "seed": {
+      "schema_version": 1,
+      "objective": "Autonomously improve ARM through evidence-led planning, structural refactoring, tool creation, and verified execution.",
+      "baseline": {
+        "tasks_passed": 2,
+        "tasks_total": 2,
+        "architecture_penalty": 10,
+        "median_duration_ms": 646.67
+      },
+      "tasks": [
+        {
+          "id": "ARCH-001",
+          "title": "Resolve dependency_cycle in arm.providers",
+          "target_finding": {
+            "id": "dependency_cycle:arm.providers",
+            "code": "dependency_cycle",
+            "module": "arm.providers",
+            "baseline_evidence": "component of 6: arm.providers, arm.providers.dry_run, arm.providers.gemini, arm.providers.opencode, arm.providers.registry_provider, arm.providers.toolcode"
+          },
+          "rationale": "component of 6: arm.providers, arm.providers.dry_run, arm.providers.gemini, arm.providers.opencode, arm.providers.registry_provider, arm.providers.toolcode",
+          "priority": "high",
+          "dependencies": [],
+          "status": "pending",
+          "acceptance_criteria": [
+            "Add focused tests for the changed behavior.",
+            "Remove the named finding dependency_cycle:arm.providers from the candidate architecture report.",
+            "Do not introduce a new architecture finding; keep architecture penalty no higher than baseline.",
+            "Preserve all existing regression tests."
+          ]
+        },
+        {
+          "id": "ARCH-002",
+          "title": "Resolve large_module in arm.runner",
+          "target_finding": {
+            "id": "large_module:arm.runner",
+            "code": "large_module",
+            "module": "arm.runner",
+            "baseline_evidence": "653 source lines"
+          },
+          "rationale": "653 source lines",
+          "priority": "high",
+          "dependencies": [],
+          "status": "pending",
+          "acceptance_criteria": [
+            "Add focused tests for the changed behavior.",
+            "Remove the named finding large_module:arm.runner from the candidate architecture report.",
+            "Do not introduce a new architecture finding; keep architecture penalty no higher than baseline.",
+            "Preserve all existing regression tests."
+          ]
+        },
+        {
+          "id": "ARCH-003",
+          "title": "Resolve large_module in arm.sources",
+          "target_finding": {
+            "id": "large_module:arm.sources",
+            "code": "large_module",
+            "module": "arm.sources",
+            "baseline_evidence": "552 source lines"
+          },
+          "rationale": "552 source lines",
+          "priority": "high",
+          "dependencies": [],
+          "status": "pending",
+          "acceptance_criteria": [
+            "Add focused tests for the changed behavior.",
+            "Remove the named finding large_module:arm.sources from the candidate architecture report.",
+            "Do not introduce a new architecture finding; keep architecture penalty no higher than baseline.",
+            "Preserve all existing regression tests."
+          ]
+        },
+        {
+          "id": "ARCH-004",
+          "title": "Resolve high_fan_out in arm.cli",
+          "target_finding": {
+            "id": "high_fan_out:arm.cli",
+            "code": "high_fan_out",
+            "module": "arm.cli",
+            "baseline_evidence": "12 internal imports"
+          },
+          "rationale": "12 internal imports",
+          "priority": "medium",
+          "dependencies": [],
+          "status": "pending",
+          "acceptance_criteria": [
+            "Add focused tests for the changed behavior.",
+            "Remove the named finding high_fan_out:arm.cli from the candidate architecture report.",
+            "Do not introduce a new architecture finding; keep architecture penalty no higher than baseline.",
+            "Preserve all existing regression tests."
+          ]
+        },
+        {
+          "id": "ARCH-005",
+          "title": "Resolve high_fan_out in arm.providers",
+          "target_finding": {
+            "id": "high_fan_out:arm.providers",
+            "code": "high_fan_out",
+            "module": "arm.providers",
+            "baseline_evidence": "5 internal imports"
+          },
+          "rationale": "5 internal imports",
+          "priority": "medium",
+          "dependencies": [],
+          "status": "pending",
+          "acceptance_criteria": [
+            "Add focused tests for the changed behavior.",
+            "Remove the named finding high_fan_out:arm.providers from the candidate architecture report.",
+            "Do not introduce a new architecture finding; keep architecture penalty no higher than baseline.",
+            "Preserve all existing regression tests."
+          ]
+        },
+        {
+          "id": "ARCH-006",
+          "title": "Resolve high_fan_out in arm.providers.registry_provider",
+          "target_finding": {
+            "id": "high_fan_out:arm.providers.registry_provider",
+            "code": "high_fan_out",
+            "module": "arm.providers.registry_provider",
+            "baseline_evidence": "6 internal imports"
+          },
+          "rationale": "6 internal imports",
+          "priority": "medium",
+          "dependencies": [],
+          "status": "pending",
+          "acceptance_criteria": [
+            "Add focused tests for the changed behavior.",
+            "Remove the named finding high_fan_out:arm.providers.registry_provider from the candidate architecture report.",
+            "Do not introduce a new architecture finding; keep architecture penalty no higher than baseline.",
+            "Preserve all existing regression tests."
+          ]
+        },
+        {
+          "id": "ARCH-007",
+          "title": "Resolve high_fan_out in arm.runner",
+          "target_finding": {
+            "id": "high_fan_out:arm.runner",
+            "code": "high_fan_out",
+            "module": "arm.runner",
+            "baseline_evidence": "7 internal imports"
+          },
+          "rationale": "7 internal imports",
+          "priority": "medium",
+          "dependencies": [],
+          "status": "pending",
+          "acceptance_criteria": [
+            "Add focused tests for the changed behavior.",
+            "Remove the named finding high_fan_out:arm.runner from the candidate architecture report.",
+            "Do not introduce a new architecture finding; keep architecture penalty no higher than baseline.",
+            "Preserve all existing regression tests."
+          ]
+        },
+        {
+          "id": "ARCH-008",
+          "title": "Resolve high_fan_out in arm.self_development",
+          "target_finding": {
+            "id": "high_fan_out:arm.self_development",
+            "code": "high_fan_out",
+            "module": "arm.self_development",
+            "baseline_evidence": "4 internal imports"
+          },
+          "rationale": "4 internal imports",
+          "priority": "medium",
+          "dependencies": [],
+          "status": "pending",
+          "acceptance_criteria": [
+            "Add focused tests for the changed behavior.",
+            "Remove the named finding high_fan_out:arm.self_development from the candidate architecture report.",
+            "Do not introduce a new architecture finding; keep architecture penalty no higher than baseline.",
+            "Preserve all existing regression tests."
+          ]
+        },
+        {
+          "id": "CAP-001",
+          "title": "Identify and build missing development tooling",
+          "rationale": "Build helper tooling only after the first named structural improvement is addressed.",
+          "priority": "low",
+          "dependencies": [
+            "ARCH-001"
+          ],
+          "status": "pending",
+          "acceptance_criteria": [
+            "Identify a concrete tooling gap from repository evidence.",
+            "Create a reusable local tool and tests, or record why none is justified.",
+            "Do not substitute tool creation for the named structural improvement."
+          ]
+        }
+      ],
+      "agent_instructions": [
+        "This list is evidence, not an assignment: keep what the evidence supports,",
+        "rewrite it in your own words, split it, reorder it, or replace it.",
+        "You decide which defect to fix and which tools you need; no task order is imposed.",
+        "A structural change is only accepted when a named finding disappears from the",
+        "candidate's architecture report, no new finding appears, and the operational",
+        "import probe shows the defect is really gone, not just moved in the graph.",
+        "Keep dependencies acyclic and acceptance criteria objectively verifiable.",
+        "Do not mark tasks complete without test or benchmark evidence."
+      ]
+    },
+    "path": "/tmp/cand-gen3c/development/plan.json",
+    "agent_plan_exists": true,
+    "agent_plan_modified": true
+  },
+  "created_tools": [
+    "arm/agent_tools/__init__.py",
+    "arm/agent_tools/architecture_check.py"
+  ],
+  "integrity": {
+    "passed": true,
+    "violations": []
+  },
+  "secret_scan": {
+    "passed": true,
+    "findings": []
+  },
+  "fingerprints": {
+    "baseline": {
+      "files": 134,
+      "sha256": "f083f673bac3a521ad7f0d8ab609df6d3dd2ed2c400ebc85333f81991cc1e1df"
+    },
+    "candidate": {
+      "files": 138,
+      "sha256": "dc4a56c96178eb927aea245d6e9b52515bf52dfd4e25ac2832eb5610290cfa89"
+    },
+    "archive": {
+      "files": 138,
+      "sha256": "dc4a56c96178eb927aea245d6e9b52515bf52dfd4e25ac2832eb5610290cfa89"
+    }
+  },
+  "accepted": true,
+  "archive": {
+    "version_id": "gen3-2026-12-30",
+    "version_path": "/workspace/ARM/.arm/versions/gen3-2026-12-30",
+    "source_checkout_modified": false
+  }
+}

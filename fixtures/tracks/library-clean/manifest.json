@@ -1,0 +1,9 @@
+{
+  "about": "Both tools whose recorded digests match their files: the library in good order.",
+  "tools": [
+    {"name": "dedupe_lines", "path": "tools/dedupe_lines.py", "code_sha256": "0a39f240ddbe214e3abba4a8c41f1398b068188d114273c109e08ff8df48fd8a",
+     "evidence": "tests/test_tools_dedupe.py::test_dedupes", "built_at": "2026-12-29"},
+    {"name": "table_from_html", "path": "tools/table_from_html.py", "code_sha256": "019c5631a2eaaf1d0f345fab852db9cceda5587562a8e2dbad83b087369bf3f3",
+     "evidence": "tests/test_tools_table.py::test_table", "built_at": "2026-12-27"}
+  ]
+}

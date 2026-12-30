@@ -414,6 +414,10 @@ With OpenCode installed, ARM can ask a coding model to inspect and change its ow
 
 ```bash
 python -m arm --provider opencode self-improve ../arm-candidate --version generation-001
+
+# Start the next autonomous cycle from the previously accepted generation:
+python -m arm --provider opencode self-improve ../arm-candidate-002 \
+  --from-version generation-001 --version generation-002
 ```
 
 The source-evolution worker receives the static architecture model and baseline benchmark, may make a cohesive multi-file source/test change in the candidate only, and cannot use shell or web-fetch permissions in its OpenCode workspace configuration. ARM then independently runs the full unittest regression suite and repeats the acceptance benchmark.

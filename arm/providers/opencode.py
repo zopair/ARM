@@ -163,14 +163,54 @@ def run_opencode(*, binary, model, prompt, timeout):
         shutil.rmtree(workdir, ignore_errors=True)
 
 
+def run_opencode_workspace(*, binary, model, prompt, timeout, workspace):
+    """Run OpenCode inside an existing candidate checkout and report changed files."""
+    root = Path(workspace).resolve()
+    config_path = root / "opencode.json"
+    if config_path.exists():
+        raise ProviderError("candidate already contains opencode.json; refusing to overwrite it")
+    before = {}
+    for path in root.rglob("*.py"):
+        if any(part in {".git", ".arm", "__pycache__"} for part in path.parts):
+            continue
+        before[str(path.relative_to(root))] = path.read_bytes()
+    try:
+        config_path.write_text(json.dumps(CONFIG, indent=2), encoding="utf-8")
+        command = [binary, "run", "--standalone", "--auto", "--archived",
+                   "--format", "json", "-m", model, prompt]
+        started = time.monotonic()
+        try:
+            completed = subprocess.run(command, cwd=str(root), capture_output=True,
+                                       text=True, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            raise ProviderError(f"opencode did not finish within {timeout}s") from exc
+        except OSError as exc:
+            raise ProviderError(f"could not run opencode: {exc}") from exc
+        after = {}
+        for path in root.rglob("*.py"):
+            if any(part in {".git", ".arm", "__pycache__"} for part in path.parts):
+                continue
+            after[str(path.relative_to(root))] = path.read_bytes()
+        changed = sorted(name for name in set(before) | set(after)
+                         if before.get(name) != after.get(name))
+        return {"returncode": completed.returncode,
+                "stdout": completed.stdout or "", "stderr": completed.stderr or "",
+                "changed_files": changed,
+                "seconds": round(time.monotonic() - started, 1)}
+    finally:
+        config_path.unlink(missing_ok=True)
+
+
 class OpenCodeProvider(Provider):
     name = "opencode"
     makes_network_calls = True
     supports_repair = True
     supports_escalation = True
 
-    def __init__(self, binary=None, model=None, max_calls=None, timeout=None, runner=None):
-        self.binary = binary or os.environ.get("ARM_OPENCODE_BIN") or shutil.which("opencode")
+    def __init__(self, binary=None, model=None, max_calls=None, timeout=None, runner=None,
+                 workspace_runner=None):
+        self.binary = (binary if binary is not None else
+                       os.environ.get("ARM_OPENCODE_BIN") or shutil.which("opencode"))
         self.model = model or os.environ.get("ARM_OPENCODE_MODEL", DEFAULT_MODEL)
         self.strong_model = os.environ.get("ARM_OPENCODE_STRONG_MODEL", DEFAULT_STRONG_MODEL)
         self.max_calls = int(max_calls if max_calls is not None
@@ -178,6 +218,7 @@ class OpenCodeProvider(Provider):
         self.timeout = int(timeout if timeout is not None
                            else _env_int("ARM_OPENCODE_TIMEOUT", DEFAULT_TIMEOUT))
         self._runner = runner or run_opencode
+        self._workspace_runner = workspace_runner or run_opencode_workspace
         self.calls = 0
         self.reserved = 0
         self.call_log = []
@@ -239,6 +280,31 @@ class OpenCodeProvider(Provider):
 
     def reduce(self, need: dict, acceptance: dict | None = None, failure: str = "") -> BuildResult:
         return self._ask("reduced tool", build_reduced_prompt(need, acceptance, failure), need)
+
+    def evolve_architecture(self, workspace, prompt: str) -> dict:
+        """Let OpenCode edit ARM source only inside the isolated candidate workspace."""
+        if not self.binary:
+            raise ProviderError("opencode is not installed; source evolution requires OpenCode")
+        if self.calls >= self._allowed_calls():
+            raise ProviderError(self._cap_message())
+        model = self.model
+        self.calls += 1
+        self.last_model = model
+        result = self._workspace_runner(binary=self.binary, model=model, prompt=prompt,
+                                        timeout=self.timeout, workspace=workspace)
+        self.call_log.append({
+            "call": self.calls, "step": "architecture evolution", "model": model,
+            "returncode": result.get("returncode"),
+            "seconds": result.get("seconds"),
+            "changed_files": result.get("changed_files", []),
+        })
+        if result.get("returncode") != 0:
+            detail = _tail(result.get("stderr") or result.get("stdout") or "")
+            raise ProviderError(f"opencode source evolution exited with {result.get('returncode')}: {detail}")
+        if not result.get("changed_files"):
+            raise ProviderError("opencode proposed no source changes; no candidate improvement to evaluate")
+        return {"model": model, "changed_files": result["changed_files"],
+                "seconds": result.get("seconds"), "returncode": 0}
 
     # -- one call, capped ------------------------------------------------
     def _ask(self, step: str, prompt: str, need: dict, model: str | None = None) -> BuildResult:

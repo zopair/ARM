@@ -36,6 +36,7 @@ from arm.logs import AttemptLog
 from arm.providers import DryRunProvider, ProviderError
 from arm.sources import SourceSearch
 from arm.task import Task, TaskSpecError
+from arm.learning import prior_experience
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 COMPLETE = "complete"
@@ -95,7 +96,7 @@ class _Run:
     """One task, its routes, and the evidence they leave."""
 
     def __init__(self, task, root, provider, timeout, input_text, expected_text, log, library,
-                 hits, wired, search=None):
+                 hits, wired, search=None, experience=None):
         self.task = task
         self.root = root
         self.provider = provider
@@ -110,6 +111,9 @@ class _Run:
         self.run_dir = root / "runs" / task.id
         self.acceptance = task.acceptance_summary()
         self.acceptance["input_sample"] = _sample(input_text)
+        self.experience = list(experience or [])
+        if self.experience:
+            self.acceptance["prior_experience"] = self.experience
         self.routes = []
         self.attempt_no = 0
         self.state = {"build": None, "gates": None}
@@ -565,8 +569,13 @@ def run_task(task_path, root=None, provider=None, timeout=20, source_search=None
                         for name, state in (search.get("sources") or {}).items()},
                results=len(search.get("results") or []), reason=search.get("reason"))
 
+    experience = prior_experience(log.read(), need["capability"])
+    if experience:
+        log.append(task.id, "experience_retrieved", capability=need["capability"],
+                   lessons=len(experience), lessons_used=experience)
+
     run = _Run(task, root, provider, timeout, input_text, expected_text, log, library,
-               hits, search.get("wired"), search)
+               hits, search.get("wired"), search, experience)
     return run.execute()
 
 

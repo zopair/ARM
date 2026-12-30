@@ -109,6 +109,16 @@ def task_brief(need: dict, acceptance: dict | None = None) -> str:
             lines.append("- success conditions:")
             for position, condition in enumerate(success, start=1):
                 lines.append(f"  {position}. {condition}")
+    experience = acceptance.get("prior_experience") or []
+    if experience:
+        lines += [
+            "",
+            "Relevant prior ARM experience (use as evidence, not as an absolute rule):",
+        ]
+        for lesson in experience:
+            tool = lesson.get("tool") or "unnamed tool"
+            failed = ", ".join(lesson.get("failed_gates") or [])
+            lines.append(f"- {tool} previously failed: {failed}. Avoid repeating the same failure.")
     lines += [
         "",
         "The tool runs in an isolated process on the real input and its output is compared byte for",

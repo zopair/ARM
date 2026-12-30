@@ -1,0 +1,131 @@
+"""Static, inspectable model of ARM's Python module architecture.
+
+The report is derived from source imports and AST structure; it does not claim
+runtime call-graph completeness.
+"""
+from __future__ import annotations
+
+import ast
+import json
+from pathlib import Path
+
+
+def _module_name(root: Path, path: Path) -> str:
+    relative = path.relative_to(root).with_suffix("")
+    parts = list(relative.parts)
+    if parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+def _imports(tree: ast.AST, module: str, package: str) -> list[str]:
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = package.split(".")
+                keep = max(0, len(base) - node.level + 1)
+                prefix = base[:keep]
+                if node.module:
+                    prefix.extend(node.module.split("."))
+                if prefix:
+                    found.add(".".join(prefix))
+            elif node.module:
+                found.add(node.module)
+    return sorted(found)
+
+
+def inspect_architecture(root) -> dict:
+    """Return modules, statically observed imports, and deterministic findings."""
+    root = Path(root).resolve()
+    files = sorted((root / "arm").rglob("*.py")) if (root / "arm").exists() else []
+    modules = []
+    known = set()
+    for path in files:
+        name = _module_name(root, path)
+        known.add(name)
+    for path in files:
+        name = _module_name(root, path)
+        source = path.read_text(encoding="utf-8")
+        try:
+            tree = ast.parse(source, filename=str(path))
+        except SyntaxError as exc:
+            modules.append({"module": name, "path": str(path.relative_to(root)),
+                            "parse_error": str(exc), "imports": [], "lines": len(source.splitlines())})
+            continue
+        package = name if path.name == "__init__.py" else name.rpartition(".")[0]
+        imports = _imports(tree, name, package)
+        internal = sorted(item for item in imports if item == "arm" or item.startswith("arm."))
+        modules.append({
+            "module": name, "path": str(path.relative_to(root)), "imports": imports,
+            "internal_imports": internal, "lines": len(source.splitlines()),
+            "top_level_classes": sorted(node.name for node in tree.body if isinstance(node, ast.ClassDef)),
+            "top_level_functions": sorted(node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))),
+        })
+
+    graph = {item["module"]: [dep for dep in item.get("internal_imports", [])
+                              if dep in known and dep != item["module"]] for item in modules}
+    findings = []
+    for item in modules:
+        if item.get("parse_error"):
+            findings.append({"code": "parse_error", "severity": "high", "module": item["module"],
+                             "evidence": item["parse_error"],
+                             "recommendation": "Repair syntax before relying on the architecture model."})
+        if item["lines"] > 500:
+            findings.append({"code": "large_module", "severity": "medium", "module": item["module"],
+                             "evidence": f'{item["lines"]} source lines',
+                             "recommendation": "Review cohesive responsibilities and extract independently testable units."})
+        if len(item.get("internal_imports", [])) >= 4:
+            findings.append({"code": "high_fan_out", "severity": "medium", "module": item["module"],
+                             "evidence": f'{len(item["internal_imports"])} internal imports',
+                             "recommendation": "Review dependency direction and reduce coupling where responsibilities permit."})
+
+    visiting, visited = [], set()
+    cycles = set()
+
+    def visit(node):
+        if node in visiting:
+            cycle = visiting[visiting.index(node):] + [node]
+            rotations = [tuple(cycle[i:-1] + cycle[:i] + [cycle[i]]) for i in range(len(cycle) - 1)]
+            cycles.add(min(rotations))
+            return
+        if node in visited:
+            return
+        visiting.append(node)
+        for dep in graph.get(node, []):
+            visit(dep)
+        visiting.pop()
+        visited.add(node)
+
+    for name in sorted(graph):
+        visit(name)
+    for cycle in sorted(cycles):
+        findings.append({"code": "dependency_cycle", "severity": "high",
+                         "module": cycle[0], "evidence": " -> ".join(cycle),
+                         "recommendation": "Break the cycle by extracting a shared contract or reversing the dependency."})
+
+    modules.sort(key=lambda item: item["module"])
+    return {
+        "schema_version": 1,
+        "scope": "static Python import and AST inspection under arm/",
+        "limitations": ["Dynamic imports and runtime call edges are not inferred.",
+                        "Import presence does not prove execution or coupling at runtime."],
+        "summary": {"python_modules": len(modules), "internal_edges": sum(map(len, graph.values())),
+                    "findings": len(findings)},
+        "modules": modules,
+        "dependency_graph": graph,
+        "findings": findings,
+    }
+
+
+def write_architecture_report(root, output=None) -> Path:
+    root = Path(root).resolve()
+    target = Path(output) if output else root / "reports" / "architecture.json"
+    if not target.is_absolute():
+        target = root / target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(inspect_architecture(root), indent=2, ensure_ascii=False) + "\n",
+                      encoding="utf-8")
+    return target

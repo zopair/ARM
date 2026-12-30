@@ -9,3 +9,7 @@ runs/
 # a line of it, so it is tracked. Any other *.jsonl under logs/ is scratch.
 logs/*.jsonl
 !logs/attempts.jsonl
+
+# Accepted-version snapshots, rebuilt from their tags by
+# `python -m arm versions materialise`. Derived data, never tracked.
+.arm/

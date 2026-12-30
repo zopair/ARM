@@ -100,11 +100,15 @@ def main(argv=None) -> int:
 
     candidate_parser = sub.add_parser("candidate-create", help="create a clean, separate candidate workspace")
     candidate_parser.add_argument("path", help="candidate directory path")
+    candidate_parser.add_argument("--from-version", default=None,
+                                  help="start from a previously accepted .arm/versions/<id> archive")
 
     evaluate_parser = sub.add_parser("candidate-evaluate", help="regression-test and conditionally archive a candidate")
     evaluate_parser.add_argument("path", help="candidate directory previously created and modified")
     evaluate_parser.add_argument("--version", required=True, help="unique recovery version identifier")
     evaluate_parser.add_argument("--timeout", type=int, default=180)
+    evaluate_parser.add_argument("--baseline", default=None,
+                                 help="baseline checkout/archive to compare against (default: --root)")
 
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
@@ -164,14 +168,18 @@ def main(argv=None) -> int:
             print(f"written: {path}")
         return 0
     if args.command == "candidate-create":
-        candidate = create_candidate(root, args.path)
+        source = root / ".arm" / "versions" / args.from_version if args.from_version else root
+        candidate = create_candidate(source, args.path)
         print(f"candidate workspace: {candidate}")
+        print(f"baseline source: {source}")
         print("source checkout unchanged; modify the candidate, then run candidate-evaluate")
         return 0
     if args.command == "candidate-evaluate":
-        result = evaluate_candidate(root, args.path, timeout=args.timeout)
+        baseline = Path(args.baseline).resolve() if args.baseline else root
+        result = evaluate_candidate(baseline, args.path, timeout=args.timeout)
         path = write_evaluation(root, result)
         print(f"baseline: {'PASS' if result['baseline']['passed'] else 'FAIL'} ({result['baseline']['duration_ms']} ms)")
+        print(f"baseline source: {baseline}")
         print(f"candidate: {'PASS' if result['candidate']['passed'] else 'FAIL'} ({result['candidate']['duration_ms']} ms)")
         print(f"decision: {'ACCEPT' if result['comparison']['accepted'] else 'REJECT'}")
         if result["comparison"]["accepted"]:

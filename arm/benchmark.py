@@ -92,6 +92,10 @@ def run_benchmark(root, task_runner=None, repetitions: int = 3) -> dict:
 def compare_benchmarks(baseline: dict, candidate: dict) -> dict:
     """Require no acceptance/reuse regression and at least one measured gain."""
     reasons = []
+    if baseline.get("tasks_passed", 0) != baseline.get("tasks_total", 0):
+        reasons.append("baseline_benchmark_incomplete")
+    if candidate.get("tasks_passed", 0) != candidate.get("tasks_total", 0):
+        reasons.append("candidate_benchmark_incomplete")
     for field, reason in (("tasks_passed", "task_success_regression"),
                           ("exact_matches", "exact_acceptance_regression")):
         if candidate.get(field, 0) < baseline.get(field, 0):

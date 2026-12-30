@@ -57,6 +57,30 @@ def validate_tool(data: dict) -> dict:
     return {"path": path, "name": path[:-3], "contents": contents}
 
 
+def parse_answer(answer: str) -> dict:
+    """Turn a model answer that should be {"path", "contents"} into a checked tool."""
+    text = (answer or "").strip()
+    if not text:
+        raise ProviderError("the model returned an empty answer")
+    if text.startswith("```"):
+        text = re.sub(r"^```[A-Za-z0-9_-]*[ \t]*\r?\n?", "", text)
+        text = re.sub(r"\r?\n?```[ \t]*$", "", text).strip()
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end <= start:
+            raise ProviderError("the model's answer is not a JSON object with path and contents") from None
+        try:
+            data = json.loads(text[start:end + 1])
+        except json.JSONDecodeError as exc:
+            raise ProviderError(
+                f"the model's answer is not valid JSON: {exc.msg} (line {exc.lineno})") from exc
+    if not isinstance(data, dict):
+        raise ProviderError("the model's answer is not a JSON object with path and contents")
+    return validate_tool(data)
+
+
 def task_brief(need: dict, acceptance: dict | None = None) -> str:
     """The gap, the rules a tool must keep, and the acceptance criteria."""
     capability = need.get("capability") or "an unnamed gap"

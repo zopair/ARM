@@ -192,7 +192,9 @@ Two real providers exist and do the same job in different ways:
 - `arm/providers/opencode.py` — OpenCode writes the tool. It is the code-writing layer; ARM keeps the plan, the acceptance criterion, the library, the gates and the promotion.
 - `arm/providers/gemini.py` — the model is asked directly for the source of one tool.
 
-Both hand their answer to `arm/providers/toolcode.py`, which refuses anything that is not a plain file name holding Python that parses with `ast` and defines a top-level `run(text, params)`. A rejected answer is a failed build: it is never written as a candidate and never reaches the sandbox.
+A third provider is a list rather than a single vendor: `arm/providers/registry_provider.py` asks the registry below which free provider to use, calls it through its adapter, and moves to the next one when a provider says its quota is spent or its key is refused. It is `--provider registry`.
+
+All of them hand their answer to `arm/providers/toolcode.py`, which refuses anything that is not a plain file name holding Python that parses with `ast` and defines a top-level `run(text, params)`. A rejected answer is a failed build: it is never written as a candidate and never reaches the sandbox.
 
 ```bash
 python -m arm --provider opencode run tasks/001-dedupe-supplier-emails.task.json
@@ -222,6 +224,69 @@ A single task may make 6 model calls by default (`ARM_GEMINI_MAX_CALLS`, `ARM_OP
 ### Retry
 
 A Gemini request is retried only on 429 and 5xx, with exponential backoff (1s, 2s). Any other refusal — 400, 403, a blocked prompt, a body without text — fails at once with the API's own reason. An OpenCode run that exits non-zero is a failed route with its output attached.
+
+## The provider registry
+
+Free providers differ in endpoint shape, in how the key travels, and in what "free" means. `arm/providers/registry.py` holds that as plain data, one entry per provider; `arm/providers/adapters.py` turns an entry into an HTTP call; `arm/providers/rotation.py` chooses between them; `arm/providers/registry_provider.py` gives the whole thing the same provider interface as Gemini and OpenCode.
+
+```bash
+python -m arm providers            # what the rotation sees now: used / capacity per provider
+python -m arm providers --json     # the same rows, plus the providers that were dropped
+python -m arm --provider registry run tasks/003-collect-supplier-records-from-directory.task.json
+```
+
+### What is in it, and where the numbers came from
+
+Every capacity below was read from the provider's own page on the date in the table, not from memory or a blog. `arm/providers/registry.py` carries the URL and the date next to each number.
+
+| Provider | Route | Model ARM uses | Free capacity | Read from |
+| --- | --- | --- | --- | --- |
+| Groq | own API | `openai/gpt-oss-120b` | 10 requests a minute, 100 a day, 8K tokens a minute, 200K a day | https://console.groq.com/docs/rate-limits |
+| Qwen, through Groq | aggregator | `qwen/qwen3.8-27b` | the same Groq allowance, on a separate model | https://console.groq.com/docs/rate-limits |
+| Cohere | own API | `command-a-03-2025` | trial keys: 1,000 API calls a month, 20 a minute | https://docs.cohere.com/docs/rate-limits |
+| Cloudflare Workers AI | own API | `@cf/openai/gpt-oss-120b` | Workers Free: 10,000 Neurons a day, reset 00:00 UTC | https://developers.cloudflare.com/workers-ai/platform/pricing/ |
+| Google Gemini | own API | `gemini-3.5-flash-lite` | free tier per project, per minute and per day, reset midnight Pacific | https://ai.google.dev/gemini-api/docs/rate-limits |
+| OpenRouter | own API | a `:free` model | free-model caps in `X-Ratelimit-*` headers | https://openrouter.ai/docs/api-reference/limits |
+
+All read on 2026-12-30.
+
+Two kinds of capacity are marked honestly. A provider that publishes a number of requests per window has `capacity: {"limit": n, "window": "day"|"month"}` and is counted. A provider whose free allowance is not a request count (Cloudflare's Neurons, Gemini's per-project dashboard, OpenRouter's headers) has `capacity: None`, is not counted, and is a last resort: the rotation uses it only when nothing counted is available, and the reason it writes down says so.
+
+Not in the registry, with the reason:
+
+| Provider | Why not |
+| --- | --- |
+| Cerebras | its free trial needs a verified payment method and is $5 of credits that expire after 30 days; its own docs say there is no permanently free tier |
+| SambaNova Cloud | its Free plan says to add a payment method and purchase credits to run the first request |
+| Z.ai (GLM) | its pricing page prices the flash family; no free API tier is listed |
+| Kimi | the Cloudflare route needs paid billing; no other free route was verified |
+| DeepSeek | its own API is paid, and no free aggregator route was verified |
+| Perplexity | no free API tier |
+| Manus, Lovable | products, not model APIs |
+
+### The rotation
+
+Each call is a request for room: the provider with the lowest used / capacity ratio for the current window wins, equal ratios go to the stronger model, a provider that has reached its limit or answered 429 stays out until its window resets, and a provider that refused the key stays out for the rest of the run. An uncounted provider is used only when no counted one is left. The choice is deterministic, so the same log always produces the same sequence.
+
+Every switch is written down. A provider that answered 429 is recorded as `provider_exhausted` with the time it comes back; every successful call is a `provider_use` record with the provider, the model, the ratio it was chosen on and the reason, plus the providers dropped on the way in a `switches` list on the next entry. The counters live in the attempt log, so the next task reads them from there and a report can be reproduced from the log alone.
+
+```bash
+grep provider_use logs/003-*/attempts.jsonl
+```
+
+The call cap is unchanged and holds across providers: 6 calls per task by default, one of them reserved for the reduced route, so a retry on one provider cannot spend the slot a different provider needs for the reduced route.
+
+### Adding an adapter
+
+An adapter is one function with this signature:
+
+```python
+def my_vendor(spec, *, prompt, model, key, timeout=60, transport=None) -> Completion
+```
+
+It builds the endpoint from `spec["endpoint"]` and `model`, sets the auth header from `spec["auth"]`, sends one request through `transport` (a callable `(url, headers, payload, timeout) -> (status, body)`; `urllib_transport` is the default and the tests pass a fake), and returns a `Completion` with the text and the token counts when the provider reports them. It does no retrying and makes no judgement about the answer; `toolcode.parse_answer` does that.
+
+Failures are typed, so the rotation can tell them apart without reading prose: `QuotaExhausted` (429 or an explicit limit message), `AuthFailed` (401/403 or a key the provider rejects), `RequestTimeout`, `BadResponse` (unreadable body, no text, or a truncated answer), and `ProviderError_` for anything else. A new provider is a new entry in `registry.py` plus a fixture of its response body under `tests/fixtures/providers/`; the tests need no network and no key.
 
 ## Run the example
 

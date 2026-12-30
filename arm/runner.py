@@ -542,6 +542,8 @@ def run_task(task_path, root=None, provider=None, timeout=20, source_search=None
     provider = provider or DryRunProvider()
     if hasattr(provider, "start_task"):
         provider.start_task(task.id)
+    if hasattr(provider, "attach"):
+        provider.attach(task.id, log)
     if hasattr(provider, "reserve_calls"):
         # the reduced route is the one that still delivers something, so it keeps a call
         provider.reserve_calls(1)

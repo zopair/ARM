@@ -8,7 +8,9 @@ import sys
 from pathlib import Path
 
 from arm.library import Library
-from arm.providers import DryRunProvider, GeminiProvider, OpenCodeProvider
+from arm.providers import DryRunProvider, GeminiProvider, OpenCodeProvider, RegistryProvider
+from arm.providers import registry as registry_data
+from arm.providers.registry_provider import ledger_snapshot
 from arm.report import write_report
 from arm.runner import DEFAULT_ROOT, TaskFailed, run_all, run_task
 from arm.sources import SourceSearch, terms
@@ -71,7 +73,8 @@ def _print_sources() -> None:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="arm", description="ARM, the execution arm")
     parser.add_argument("--root", default=str(DEFAULT_ROOT), help="repository root to work in")
-    parser.add_argument("--provider", choices=("dry-run", "gemini", "opencode"), default="dry-run",
+    parser.add_argument("--provider", choices=("dry-run", "gemini", "opencode", "registry"),
+                        default="dry-run",
                         help="which provider builds a missing tool (opencode writes the file itself)")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -92,13 +95,17 @@ def main(argv=None) -> int:
 
     sub.add_parser("sources", help="what each free source is and what its limits are")
 
+    providers_parser = sub.add_parser("providers",
+                                      help="the provider registry, its free limits and its counters")
+    providers_parser.add_argument("--json", action="store_true", help="print the rows as JSON")
+
     report_parser = sub.add_parser("report", help="print and write one table over every task from the attempt log")
     report_parser.add_argument("--out", default=None, help="where to write the table (default reports/attempts.md)")
 
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
     provider = {"dry-run": DryRunProvider, "gemini": GeminiProvider,
-                "opencode": OpenCodeProvider}[args.provider]()
+                "opencode": OpenCodeProvider, "registry": RegistryProvider}[args.provider]()
 
     if args.command == "run":
         try:
@@ -129,6 +136,27 @@ def main(argv=None) -> int:
         else:
             _print_search(search)
         return 0 if search["results"] else 1
+
+    if args.command == "providers":
+        from arm.logs import AttemptLog
+        rows = ledger_snapshot(registry_data.entries(), AttemptLog(root).read())
+        if args.json:
+            print(json.dumps({"providers": rows, "dropped": registry_data.DROPPED},
+                             indent=2, ensure_ascii=False))
+            return 0
+        for row in rows:
+            capacity = row["capacity"]
+            used = f"{row['used']}/{capacity['limit']} this {capacity['window']}" if capacity else "uncounted"
+            print(f"{row['provider']:<12} {row['route']:<11} {row['vendor']:<26} {used}")
+            print(f"  {row['capacity_text']}")
+            if row.get("exhausted_until"):
+                print(f"  out until {row['exhausted_until']}")
+        if registry_data.DROPPED:
+            print()
+            print("not in the registry:")
+            for item in registry_data.DROPPED:
+                print(f"  {item['vendor']}: {item['reason']}")
+        return 0
 
     if args.command == "sources":
         _print_sources()

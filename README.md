@@ -37,9 +37,9 @@ library/
 tasks/                  task files with acceptance criteria
   trials/               ten trial tasks, kept out of the CI run
 fixtures/               known inputs and known expected outputs
-logs/                   attempts.jsonl, one line per attempt
-reports/                attempts.md, the table written by `python -m arm report`
-runs/                   task output, written at run time
+logs/                   attempts.jsonl, one line per attempt (tracked evidence)
+reports/                attempts.md, the table written by `python -m arm report` (tracked evidence)
+runs/                   task output, written at run time (per-run scratch, not tracked)
 tests/                  the test suite
 requirements-dev.txt    the gate tools (ruff, bandit), installed at run time
 ```
@@ -335,6 +335,22 @@ python -m arm report --out reports/latest.md
 It prints one table over every task in `tasks/` and `tasks/trials/`, and writes the same table to `reports/attempts.md`, so a number in a report can always be traced back to a line in `logs/attempts.jsonl`. The columns are Task, Type, Capability, Acceptance criterion, Acceptance result, Tool, Source, Duration (ms), Model calls, Gates, Attempts, Routes, Blocker, Cause and Remedy.
 
 A task with no attempt yet shows `not run yet` in every column the log would have filled. A log written before the attempt record existed still reports what its step records support, and says `not recorded` for the rest. A half-written last line is skipped rather than crashing the report.
+
+## Evidence: what is tracked
+
+Evidence lives in the repository, so the paths the README points at are tracked:
+
+| path | what it holds | tracked |
+| --- | --- | --- |
+| `logs/attempts.jsonl` | one line per attempt: the record every number in the report comes from | yes |
+| `reports/attempts.md` | the table `python -m arm report` writes | yes |
+| `reports/` (anything else) | whatever else a command writes there, such as `--out reports/latest.md` | yes |
+| `library/manifest.json`, `library/tools/` | the promoted tools and the index ARM searches | yes |
+| `runs/` | the output of one run, its candidate tools and its gap report | no |
+
+`runs/` is the only one that is not tracked: it is per-run scratch, written while a task runs, and running the task again rebuilds it. Everything else is committed, so a fresh clone holds the evidence the README describes instead of an empty `reports/`.
+
+A fresh clone reproduces the table: `python -m arm report` rebuilds `reports/attempts.md` from `logs/attempts.jsonl` byte for byte, and `tests/test_report.py` fails when the committed table and the committed log disagree, so a stale report cannot stand as evidence.
 
 ## Not built in this version
 

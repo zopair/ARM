@@ -1,0 +1,9 @@
+Supply@Example.com
+billing@acme-supply.com
+SUPPLY@example.com
+ops@nilepack.net
+billing@acme-supply.com
+sales@delta-chem.com
+ops@nilepack.net
+Sales@Delta-Chem.com
+support@horizon-parts.com

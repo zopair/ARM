@@ -1,0 +1,25 @@
+{
+  "id": "006-url-reachability-report",
+  "type": "classify",
+  "command": "Check the client's list of website addresses against the probe log recorded from it and produce a reachability report, one row per distinct address, the broken ones first.",
+  "acceptance": {
+    "input": {"path": "fixtures/trials/006-url-reachability/urls-and-probes.txt", "format": "text/plain"},
+    "output": {"path": "reachability.csv", "format": "text/csv"},
+    "expected": {"path": "fixtures/trials/006-url-reachability/reachability.expected.csv"},
+    "success": [
+      "the file starts with the header line url,status,class,detail",
+      "an address is normalised before it is compared or printed: scheme and host lowercased, https:// added when no scheme was given, one trailing slash dropped, a #fragment dropped and utm_ parameters dropped, with the path case kept",
+      "addresses that are the same after normalisation appear once, at the position of the first of them",
+      "status is the code recorded for that address in the probe log, kept exactly as recorded, such as 200, 404, 503, error:timeout",
+      "class is reachable for 2xx, redirected for 3xx, broken for 4xx and 5xx, and unreachable for an error",
+      "detail is the redirect target exactly as recorded for a redirected address, and - for every other address",
+      "rows are ordered broken first, then unreachable, then redirected, then reachable, and inside a class by first appearance in the requested list",
+      "the report holds seven rows and the file ends with one newline"
+    ]
+  },
+  "need": {
+    "capability": "classify URLs from a probe log into a reachability report",
+    "keywords": ["url", "reachability", "http status", "redirect", "broken links", "site check", "normalise"],
+    "params": {"drop_query_prefixes": ["utm_"], "class_order": ["broken", "unreachable", "redirected", "reachable"]}
+  }
+}

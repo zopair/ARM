@@ -1,0 +1,24 @@
+{
+  "id": "011-amount-in-arabic-words",
+  "type": "generate",
+  "command": "Write each invoice amount in Arabic words the way the Arabic invoice file prints the total, so the client can read the figure in words as well as in digits.",
+  "acceptance": {
+    "input": {"path": "fixtures/trials/011-amount-in-arabic-words/amounts.txt", "format": "text/plain"},
+    "output": {"path": "amounts-in-words.txt", "format": "text/plain"},
+    "expected": {"path": "fixtures/trials/011-amount-in-arabic-words/amounts.expected.txt"},
+    "success": [
+      "there is one line per amount, in input order: the amount exactly as it was written, a tab, then the words",
+      "1 to 19 have their own words, a tens word takes a unit in front of it joined with و, and a hundreds word is مائة, مئتان, ثلاثمائة, أربعمائة, خمسمائة, ستمائة, سبعمائة, ثمانمائة or تسعمائة",
+      "thousands read ألف for 1, ألفان for 2, the group followed by آلاف for 3 to 10 and the group followed by ألف above 10; millions follow the same pattern",
+      "groups of three are joined with و attached to the next word, with no space after the و",
+      "the pounds part is followed by جنيهًا when its last two digits are 11 to 99 and by جنيه otherwise; the piastres part follows the same rule with قرشًا and قرش",
+      "zero pounds leave the pounds part out, zero piastres leave the piastres part out, and the line ends with فقط",
+      "the file holds four lines and ends with one newline"
+    ]
+  },
+  "need": {
+    "capability": "write an amount in Arabic words",
+    "keywords": ["arabic", "words", "amount", "tafqeet", "invoice", "total", "currency"],
+    "params": {"currency": {"major": "جنيه", "major_tanwin": "جنيهًا", "minor": "قرش", "minor_tanwin": "قرشًا"}, "suffix": "فقط"}
+  }
+}

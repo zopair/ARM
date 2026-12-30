@@ -1,0 +1,100 @@
+{
+  "recorded_at": "2026-12-30T03:14:04+00:00",
+  "request": "https://huggingface.co/api/models?search=dedupe&limit=3&sort=downloads&direction=-1",
+  "note": "live capture, first 3 items",
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8"
+  },
+  "body": [
+    {
+      "_id": "63ea5ee51edeb3fe8f1f0aa2",
+      "id": "EleutherAI/pythia-70m-deduped",
+      "likes": 30,
+      "private": false,
+      "downloads": 325786,
+      "tags": [
+        "transformers",
+        "pytorch",
+        "safetensors",
+        "gpt_neox",
+        "text-generation",
+        "causal-lm",
+        "pythia",
+        "en",
+        "dataset:EleutherAI/the_pile_deduplicated",
+        "arxiv:2304.01373",
+        "arxiv:2101.00027",
+        "arxiv:2201.07311",
+        "license:apache-2.0",
+        "text-generation-inference",
+        "endpoints_compatible",
+        "deploy:sagemaker",
+        "region:us"
+      ],
+      "pipeline_tag": "text-generation",
+      "library_name": "transformers",
+      "createdAt": "2023-02-13T16:01:41.000Z",
+      "modelId": "EleutherAI/pythia-70m-deduped"
+    },
+    {
+      "_id": "63e4191b27da6c565122c0cd",
+      "id": "EleutherAI/pythia-160m-deduped",
+      "likes": 4,
+      "private": false,
+      "downloads": 101453,
+      "tags": [
+        "transformers",
+        "pytorch",
+        "safetensors",
+        "gpt_neox",
+        "text-generation",
+        "causal-lm",
+        "pythia",
+        "en",
+        "dataset:EleutherAI/the_pile_deduplicated",
+        "arxiv:2304.01373",
+        "arxiv:2101.00027",
+        "arxiv:2201.07311",
+        "license:apache-2.0",
+        "text-generation-inference",
+        "endpoints_compatible",
+        "region:us",
+        "deploy:sagemaker"
+      ],
+      "pipeline_tag": "text-generation",
+      "library_name": "transformers",
+      "createdAt": "2023-02-08T21:50:19.000Z",
+      "modelId": "EleutherAI/pythia-160m-deduped"
+    },
+    {
+      "_id": "63eaab5315821fe67c48b429",
+      "id": "EleutherAI/pythia-410m-deduped",
+      "likes": 24,
+      "private": false,
+      "downloads": 22409,
+      "tags": [
+        "transformers",
+        "pytorch",
+        "safetensors",
+        "gpt_neox",
+        "text-generation",
+        "causal-lm",
+        "pythia",
+        "en",
+        "dataset:EleutherAI/the_pile_deduplicated",
+        "arxiv:2304.01373",
+        "arxiv:2101.00027",
+        "arxiv:2201.07311",
+        "license:apache-2.0",
+        "text-generation-inference",
+        "endpoints_compatible",
+        "region:us"
+      ],
+      "pipeline_tag": "text-generation",
+      "library_name": "transformers",
+      "createdAt": "2023-02-13T21:27:47.000Z",
+      "modelId": "EleutherAI/pythia-410m-deduped"
+    }
+  ]
+}

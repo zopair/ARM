@@ -1,0 +1,8 @@
+url,status,class,detail
+http://delta-chem.example/catalog,404,broken,-
+https://salam-garments.example/products,503,broken,-
+https://horizon-parts.example/contact,error:timeout,unreachable,-
+https://old-petra.example,error:dns,unreachable,-
+https://salam-garments.example,301,redirected,https://www.salam-garments.example/
+https://nilepack.example/prices,200,reachable,-
+https://iff.example/about,200,reachable,-

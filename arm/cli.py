@@ -13,6 +13,7 @@ from arm.self_development import evaluate_evolution, prepare_evolution, self_imp
 from arm.evolution import create_candidate, evaluate_candidate, promote_candidate, write_evaluation
 from arm.library import Library
 from arm.providers import DryRunProvider, GeminiProvider, OpenCodeProvider, RegistryProvider
+from arm.providers.openai_workspace import OpenAIWorkspaceProvider
 from arm.providers import registry as registry_data
 from arm.providers.registry_provider import ledger_snapshot
 from arm.report import write_report
@@ -85,7 +86,8 @@ def _print_sources() -> None:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="arm", description="ARM, the execution arm")
     parser.add_argument("--root", default=str(DEFAULT_ROOT), help="repository root to work in")
-    parser.add_argument("--provider", choices=("dry-run", "gemini", "opencode", "registry"),
+    parser.add_argument("--provider", choices=("dry-run", "gemini", "opencode", "registry",
+                                               "openai_workspace"),
                         default="dry-run",
                         help="which provider builds a missing tool (opencode writes the file itself)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -172,7 +174,8 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
     provider = {"dry-run": DryRunProvider, "gemini": GeminiProvider,
-                "opencode": OpenCodeProvider, "registry": RegistryProvider}[args.provider]()
+                "opencode": OpenCodeProvider, "registry": RegistryProvider,
+                "openai_workspace": OpenAIWorkspaceProvider}[args.provider]()
 
     if args.command == "run":
         try:
@@ -318,8 +321,9 @@ def main(argv=None) -> int:
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0 if result["tasks_passed"] == result["tasks_total"] else 1
     if args.command == "self-improve":
-        if args.provider != "opencode":
-            print("self-improve requires --provider opencode", file=sys.stderr)
+        if args.provider not in ("opencode", "openai_workspace"):
+            print("self-improve requires --provider opencode or openai_workspace",
+                  file=sys.stderr)
             return 2
         baseline = (root / ".arm" / "versions" / args.from_version
                     if args.from_version else root)
@@ -390,7 +394,8 @@ def main(argv=None) -> int:
             record.stage("archive", archive_id=result["archive"].get("id"),
                          files=result["archive"].get("files"),
                          fingerprint=result["archive"].get("fingerprint"))
-        record.verdict(result["accepted"], result.get("reasons", []),
+        record.verdict(result["accepted"],
+                       result.get("decision_reasons") or result.get("reasons") or [],
                        benchmark=result["benchmark_comparison"],
                        tracks=result.get("tracks"),
                        archive=(result.get("archive") or {}).get("id"),

@@ -32,9 +32,9 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
         "- For this proof cycle, identify one concrete missing capability and create",
         "  one reusable local tool under arm/agent_tools/; there is no fixed tool inventory.",
         "- Add a NEW test file under tests/ that exercises the tool real behavior.",
-        "- Run that test and record the exact command and observed result as evidence",
-        "  on a completed task in development/plan.json.",
-        "- Revise the seed plan with your own tasks, dependencies, priorities, and criteria."
+        "- Record the new tool and test paths as task evidence; do not claim tests ran.",
+        "- ARM will independently run the complete candidate test suite and record results.",
+        "- Revise the seed plan with your own tasks, dependencies, priorities, and criteria.",
         "- Keep generated tools local/offline and avoid external side effects.",
         "- Do not modify existing tests, CI workflows, benchmark/evolution code, CLI, sandbox,",
         "  promotion gates, or this self-development provider; these are integrity-protected.",

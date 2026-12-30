@@ -73,20 +73,24 @@ def validate_candidate_integrity(source_root, candidate_root) -> list[str]:
     return violations
 
 
-def self_improve(root, candidate_path, version_id, provider, timeout=180) -> dict:
+def self_improve(root, candidate_path, version_id, provider, timeout=180,
+                 baseline_root=None) -> dict:
     """Run one full source-evolution cycle; archive only measured improvements."""
     root = Path(root).resolve()
-    baseline_architecture = inspect_architecture(root)
-    baseline_benchmark = run_benchmark(root)
-    candidate = create_candidate(root, candidate_path)
+    baseline_root = Path(baseline_root).resolve() if baseline_root else root
+    if not baseline_root.is_dir():
+        raise FileNotFoundError(baseline_root)
+    baseline_architecture = inspect_architecture(baseline_root)
+    baseline_benchmark = run_benchmark(baseline_root)
+    candidate = create_candidate(baseline_root, candidate_path)
     candidate_architecture = inspect_architecture(candidate)
     prompt = build_evolution_prompt(candidate_architecture, baseline_benchmark)
     if not hasattr(provider, "evolve_architecture"):
         raise RuntimeError(f"provider {provider.name} cannot evolve ARM source")
     proposal = provider.evolve_architecture(candidate, prompt)
-    integrity_violations = validate_candidate_integrity(root, candidate)
+    integrity_violations = validate_candidate_integrity(baseline_root, candidate)
     regression = {
-        "baseline": run_regression(root, timeout=timeout),
+        "baseline": run_regression(baseline_root, timeout=timeout),
         "candidate": run_regression(candidate, timeout=timeout),
     }
     regression["comparison"] = compare_candidate(regression["baseline"], regression["candidate"])

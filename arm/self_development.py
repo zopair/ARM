@@ -140,7 +140,7 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
     return result
 
 
-def _inspect_agent_execution(candidate_root: Path, seed_plan: dict) -> dict:
+def _inspect_agent_execution(candidate_root: Path, baseline_root: Path, seed_plan: dict) -> dict:
     """Require visible self-authorship, completed work, and a tested new tool."""
     plan_path = Path(candidate_root) / "development" / "plan.json"
     try:

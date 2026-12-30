@@ -74,7 +74,28 @@ def verify(root) -> dict:
         version_id = item.get("id")
         archive = root / ".arm" / "versions" / str(version_id)
         if not archive.is_dir():
-            results.append({"id": version_id, "ok": False, "reason": "archive missing"})
+            # A clean clone has no .arm/ archives. A pinned version is verified
+            # from its tag instead, so "verified" does not depend on a local copy
+            # that only this machine has.
+            expected = item.get("fingerprint") or {}
+            if item.get("pinned"):
+                with tempfile.TemporaryDirectory() as tmp:
+                    try:
+                        materialised = materialise(root, str(version_id), Path(tmp) / "tree")
+                    except Exception as exc:  # noqa: BLE001 - the failure is the finding
+                        results.append({"id": version_id, "ok": False,
+                                        "source": "tag",
+                                        "reason": f"tag could not be read: {exc}"})
+                        continue
+                current = materialised["fingerprint"]
+                ok = (current.get("sha256") == expected.get("sha256")
+                      and current.get("files") == expected.get("files"))
+                results.append({"id": version_id, "ok": ok, "source": "tag",
+                                "expected": expected, "actual": current,
+                                "reason": None if ok else "tag content does not match the record"})
+                continue
+            results.append({"id": version_id, "ok": False, "source": "archive",
+                            "reason": "archive missing and the version is not pinned"})
             continue
         current = tree_fingerprint(archive)
         expected = item.get("fingerprint") or {}
@@ -87,7 +108,7 @@ def verify(root) -> dict:
             with tempfile.TemporaryDirectory() as tmp:
                 materialised = materialise(root, str(version_id), Path(tmp) / "tree")
             ok = (materialised["fingerprint"].get("sha256") == expected.get("sha256"))
-        results.append({"id": version_id, "ok": ok,
+        results.append({"id": version_id, "ok": ok, "source": "archive",
                         "expected": expected, "actual": current,
                         "reason": None if ok else "archive does not match its record"})
     return {"versions": len(results), "passed": all(item["ok"] for item in results),

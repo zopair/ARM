@@ -14,7 +14,10 @@ class ArchitectureTests(unittest.TestCase):
             root = Path(tmp)
             (root / "arm").mkdir()
             (root / "arm" / "__init__.py").write_text("")
-            (root / "arm" / "runner.py").write_text("from arm.library import Library\nimport json\n")
+            (root / "arm" / "runner.py").write_text(
+                "from arm.library import Library\nfrom arm.task import Task\n"
+                "from arm.gates import run_gates\nfrom arm.logs import AttemptLog\n"
+            )
             (root / "arm" / "library.py").write_text("import json\n")
             report = inspect_architecture(root)
             modules = {item["module"]: item for item in report["modules"]}

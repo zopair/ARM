@@ -6,6 +6,7 @@ from pathlib import Path
 
 from arm.benchmark import compare_benchmarks, run_benchmark
 from arm.self_development import build_evolution_prompt
+from arm.providers import OpenCodeProvider, ProviderError
 
 
 class BenchmarkTests(unittest.TestCase):
@@ -25,7 +26,7 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(result["reuse_rate"], 0.5)
 
     def test_quality_comparison_rejects_loss_and_requires_real_gain(self):
-        baseline = {"tasks_passed": 2, "exact_matches": 2, "reuse_rate": 0.5,
+        baseline = {"tasks_total": 2, "tasks_passed": 2, "exact_matches": 2, "reuse_rate": 0.5,
                     "architecture_penalty": 4, "median_duration_ms": 100}
         same = dict(baseline)
         worse = dict(baseline, exact_matches=1)
@@ -33,6 +34,32 @@ class BenchmarkTests(unittest.TestCase):
         self.assertFalse(compare_benchmarks(baseline, same)["accepted"])
         self.assertFalse(compare_benchmarks(baseline, worse)["accepted"])
         self.assertTrue(compare_benchmarks(baseline, better)["accepted"])
+
+    def test_incomplete_baseline_is_never_accepted(self):
+        baseline = {"tasks_total": 2, "tasks_passed": 1, "exact_matches": 1,
+                    "reuse_rate": 0.5, "architecture_penalty": 4, "median_duration_ms": 100}
+        candidate = dict(baseline, tasks_passed=2, exact_matches=2, architecture_penalty=2)
+        result = compare_benchmarks(baseline, candidate)
+        self.assertFalse(result["accepted"])
+        self.assertIn("baseline_benchmark_incomplete", result["reasons"])
+
+    def test_opencode_provider_can_apply_multi_file_candidate_changes(self):
+        def workspace_runner(**kwargs):
+            self.assertEqual(kwargs["workspace"], "/candidate")
+            return {"returncode": 0, "changed_files": ["arm/runner.py", "tests/test_runner.py"],
+                    "seconds": 1.2}
+        provider = OpenCodeProvider(binary="opencode", workspace_runner=workspace_runner)
+        result = provider.evolve_architecture("/candidate", "improve ARM")
+        self.assertEqual(result["changed_files"], ["arm/runner.py", "tests/test_runner.py"])
+        self.assertEqual(provider.calls, 1)
+
+    def test_opencode_source_evolution_obeys_call_cap(self):
+        provider = OpenCodeProvider(binary="opencode", max_calls=1,
+                                    workspace_runner=lambda **kwargs: {
+                                        "returncode": 0, "changed_files": ["arm/runner.py"]})
+        provider.evolve_architecture("/candidate", "improve")
+        with self.assertRaises(ProviderError):
+            provider.evolve_architecture("/candidate", "again")
 
     def test_evolution_prompt_requires_measurable_source_changes(self):
         prompt = build_evolution_prompt(

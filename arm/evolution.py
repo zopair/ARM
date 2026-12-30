@@ -23,6 +23,16 @@ def _ignore(directory, names):
     return ignored
 
 
+def _validate_separate_workspace(source_root, candidate_root):
+    source = Path(source_root).resolve()
+    candidate = Path(candidate_root).resolve()
+    if candidate == source or source in candidate.parents or candidate in source.parents:
+        raise ValueError("candidate path must be separate from the source checkout")
+    if not candidate.is_dir():
+        raise FileNotFoundError(candidate)
+    return source, candidate
+
+
 def create_candidate(source_root, candidate_path) -> Path:
     """Create a clean candidate workspace; never modify or delete existing data."""
     source = Path(source_root).resolve()
@@ -73,17 +83,18 @@ def compare_candidate(baseline: dict, candidate: dict, slowdown_tolerance: float
 
 
 def evaluate_candidate(source_root, candidate_root, command=None, timeout=180) -> dict:
-    baseline = run_regression(source_root, command, timeout)
-    candidate = run_regression(candidate_root, command, timeout)
-    return {"baseline": baseline, "candidate": candidate,
-            "comparison": compare_candidate(baseline, candidate)}
+    source, candidate = _validate_separate_workspace(source_root, candidate_root)
+    baseline = run_regression(source, command, timeout)
+    candidate_result = run_regression(candidate, command, timeout)
+    return {"baseline": baseline, "candidate": candidate_result,
+            "comparison": compare_candidate(baseline, candidate_result)}
 
 
 def promote_candidate(root, candidate_root, version_id: str) -> dict:
     """Archive an accepted candidate and advance the recovery pointer, not source."""
-    root = Path(root).resolve()
-    candidate = Path(candidate_root).resolve()
-    if not version_id or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._" for char in version_id):
+    root, candidate = _validate_separate_workspace(root, candidate_root)
+    allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._"
+    if not version_id or version_id in {".", ".."} or any(char not in allowed for char in version_id):
         raise ValueError("version_id must be a simple identifier")
     versions = root / ".arm" / "versions"
     destination = versions / version_id

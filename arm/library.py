@@ -7,6 +7,7 @@ keywords, test status, source and licence.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from datetime import datetime, timezone
@@ -21,6 +22,16 @@ class LibraryError(RuntimeError):
 
 def _tokens(text: str) -> set:
     return {word for word in re.split(r"[^a-z0-9]+", text.lower()) if word}
+
+
+def code_fingerprint(code: str) -> str:
+    """Stable digest of one tool source, so cached gate evidence can be trusted.
+
+    Gate statuses are recorded at promotion time. A library reuse may skip the
+    expensive lint and security subprocesses only while the tool file still
+    matches the exact source those gates judged.
+    """
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
 
 
 class Hit:
@@ -94,7 +105,8 @@ class Library:
 
     # -- writing ---------------------------------------------------------
     def promote(self, *, name, code, entry_point, purpose, inputs, outputs, keywords,
-                source, licence, params=None, test_status="passed") -> dict:
+                source, licence, params=None, test_status="passed",
+                gate_status=None) -> dict:
         if not code.strip():
             raise LibraryError("refusing to promote an empty tool")
         self.tools_dir.mkdir(parents=True, exist_ok=True)
@@ -112,7 +124,14 @@ class Library:
             "licence": licence,
             "added_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "reuse_count": 0,
+            "code_sha256": code_fingerprint(code),
         }
+        if isinstance(gate_status, dict):
+            entry["gate_status"] = {
+                key: gate_status[key]
+                for key in ("ruff", "bandit", "isolation")
+                if key in gate_status
+            }
         missing = [field for field in REQUIRED_FIELDS if not entry.get(field)]
         if missing:
             raise LibraryError("manifest entry is missing " + ", ".join(missing))
@@ -120,6 +139,30 @@ class Library:
         data["tools"] = [item for item in data["tools"] if item["name"] != name] + [entry]
         self.save(data)
         return entry
+
+    def gate_evidence(self, name: str):
+        """Stored gate statuses for a tool whose file is unchanged, else None.
+
+        Missing entries, malformed evidence and edited tool files all return
+        None so the caller can fall back to running the live code gates.
+        """
+        entry = self.find(name)
+        if not entry:
+            return None
+        status = entry.get("gate_status")
+        digest = entry.get("code_sha256")
+        if not isinstance(status, dict) or not isinstance(digest, str) or not digest:
+            return None
+        path = self.tool_path(name)
+        if not path.is_file():
+            return None
+        try:
+            code = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return None
+        if code_fingerprint(code) != digest:
+            return None
+        return dict(status)
 
     def record_reuse(self, name: str) -> dict:
         data = self.load()

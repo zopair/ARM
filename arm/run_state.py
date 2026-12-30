@@ -135,11 +135,17 @@ class _Run(RouteHandlers):
 
         The library route runs the isolation test only: the tool was gated when
         it was promoted, and a reuse is not a promotion. The test's own result is
-        recorded as the isolation gate, and ruff and bandit are recorded as a
-        view of the reused file (`gates.code_gates` never decides anything), so a
-        passed task never reports its gates as not run.
+        recorded as the isolation gate. Ruff and bandit reuse the statuses saved
+        at promotion when the tool file still matches its recorded fingerprint;
+        old manifests, stale files and incomplete evidence fall back to running
+        the live code-gate view so a passed task never reports gates as not run.
         """
-        code = gates_mod.code_gates(hit.path)
+        recorded = self.library.gate_evidence(hit.name)
+        valid = {gates_mod.PASSED, gates_mod.FAILED, gates_mod.NOT_INSTALLED}
+        if recorded and all(recorded.get(name) in valid for name in ("ruff", "bandit")):
+            code = {"ruff": recorded["ruff"], "bandit": recorded["bandit"]}
+        else:
+            code = gates_mod.code_gates(hit.path)
         self.record["gates"] = {
             "ruff": code["ruff"],
             "bandit": code["bandit"],
@@ -153,6 +159,7 @@ class _Run(RouteHandlers):
                 purpose=build.purpose, inputs=build.inputs, outputs=build.outputs,
                 keywords=build.keywords, source=build.source, licence=build.licence,
                 params=build.params, test_status="passed",
+                gate_status=dict(self.record["gates"]),
             )
         except LibraryError as exc:
             raise TaskFailed(str(exc)) from exc

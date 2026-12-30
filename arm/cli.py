@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 
 from arm.architecture import inspect_architecture, write_architecture_report
+from arm.benchmark import run_benchmark
+from arm.self_development import self_improve
 from arm.evolution import create_candidate, evaluate_candidate, promote_candidate, write_evaluation
 from arm.library import Library
 from arm.providers import DryRunProvider, GeminiProvider, OpenCodeProvider
@@ -110,6 +112,13 @@ def main(argv=None) -> int:
     evaluate_parser.add_argument("--baseline", default=None,
                                  help="baseline checkout/archive to compare against (default: --root)")
 
+    sub.add_parser("benchmark", help="run repeated offline acceptance and tool-reuse benchmark")
+
+    improve_parser = sub.add_parser("self-improve", help="ask OpenCode to improve ARM in an isolated candidate")
+    improve_parser.add_argument("path", help="separate candidate workspace path")
+    improve_parser.add_argument("--version", required=True, help="accepted archive identifier")
+    improve_parser.add_argument("--timeout", type=int, default=180)
+
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
     provider = {"dry-run": DryRunProvider, "gemini": GeminiProvider,
@@ -153,6 +162,29 @@ def main(argv=None) -> int:
             print(f"  keywords: {', '.join(entry['keywords'])}")
             print(f"  test: {entry['test_status']} | source: {entry['source']} | reused {entry.get('reuse_count', 0)}x")
         return 0
+    if args.command == "benchmark":
+        result = run_benchmark(root)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0 if result["tasks_passed"] == result["tasks_total"] else 1
+    if args.command == "self-improve":
+        if args.provider != "opencode":
+            print("self-improve requires --provider opencode", file=sys.stderr)
+            return 2
+        try:
+            result = self_improve(root, args.path, args.version, provider, timeout=args.timeout)
+        except Exception as exc:
+            print(f"self-improvement stopped: {exc}", file=sys.stderr)
+            return 1
+        print(f"source changes: {', '.join(result['proposal'].get('changed_files', []))}")
+        print(f"regression: {'PASS' if result['regression']['comparison']['accepted'] else 'FAIL'}")
+        print(f"benchmark: {'IMPROVED' if result['benchmark_comparison']['improved'] else 'NO GAIN'}")
+        print(f"decision: {'ACCEPT' if result['accepted'] else 'REJECT'}")
+        if result.get("archive"):
+            print(f"recovery archive: {result['archive']['version_path']}")
+        else:
+            print("reasons: " + ", ".join(result.get("rejection_reasons", [])))
+        print(f"evidence: reports/self-improvement-{args.version}.json")
+        return 0 if result["accepted"] else 1
     if args.command == "architecture":
         model = inspect_architecture(root)
         if args.json:

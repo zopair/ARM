@@ -51,6 +51,10 @@ jobs:
       - name: Exercise one real source-evolution cycle with the free model
         id: source-evolution
         continue-on-error: true
+        # The free model needs a longer call than the 240s default on a bigger
+        # tree; this is an operational allowance, not a change to any gate.
+        env:
+          ARM_OPENCODE_TIMEOUT: "600"
         run: |
           python -m arm --provider opencode self-improve "$RUNNER_TEMP/arm-candidate" \
             --version "ci-${GITHUB_RUN_ID}" --timeout 180

@@ -118,6 +118,8 @@ def main(argv=None) -> int:
     improve_parser.add_argument("path", help="separate candidate workspace path")
     improve_parser.add_argument("--version", required=True, help="accepted archive identifier")
     improve_parser.add_argument("--timeout", type=int, default=180)
+    improve_parser.add_argument("--from-version", default=None,
+                                help="evolve from a previously accepted .arm/versions/<id> archive")
 
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
@@ -171,10 +173,14 @@ def main(argv=None) -> int:
             print("self-improve requires --provider opencode", file=sys.stderr)
             return 2
         try:
-            result = self_improve(root, args.path, args.version, provider, timeout=args.timeout)
+            baseline = (root / ".arm" / "versions" / args.from_version
+                        if args.from_version else root)
+            result = self_improve(root, args.path, args.version, provider,
+                                  timeout=args.timeout, baseline_root=baseline)
         except Exception as exc:
             print(f"self-improvement stopped: {exc}", file=sys.stderr)
             return 1
+        print(f"baseline: {baseline}")
         print(f"source changes: {', '.join(result['proposal'].get('changed_files', []))}")
         print(f"integrity: {'PASS' if result['integrity']['passed'] else 'FAIL'}")
         print(f"regression: {'PASS' if result['regression']['comparison']['accepted'] else 'FAIL'}")

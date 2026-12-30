@@ -16,6 +16,19 @@ marked honestly:
       example it is only shown in a per-project dashboard). Such a provider is
       kept as a last resort, and the rotation says so when it picks one.
 
+Two more keys matter to the rotation:
+
+  budget: "id"
+      the counter an entry draws on. Two entries that share one key and one
+      published allowance share a budget id, so together they spend it once:
+      groq and groq-qwen are one 100-requests-a-day allowance, not two.
+
+  config_env: {"PLACEHOLDER": "ENV_VAR"}
+      where a value the endpoint template needs comes from. Any placeholder
+      other than {model} is filled from the entry's own config or from the named
+      environment variable; when neither is set the provider is a typed
+      configuration error and the rotation drops it, not the run.
+
 This file is the extension point: add an entry, add a fixture for its response
 shape, and the rotation picks it up.
 """
@@ -33,6 +46,7 @@ PROVIDERS = [
         "endpoint": "https://api.groq.com/openai/v1/chat/completions",
         "auth": {"header": "Authorization", "shape": "Bearer <GROQ_API_KEY>"},
         "key_env": "GROQ_API_KEY",
+        "budget": "groq",
         "models": {"build": "openai/gpt-oss-120b", "strong": "openai/gpt-oss-120b"},
         "capacity": {"limit": 100, "unit": "requests", "window": "day"},
         "capacity_text": "gpt-oss-120b: 10 requests a minute, 100 a day, 8K tokens a minute, 200K a day",
@@ -49,6 +63,7 @@ PROVIDERS = [
         "endpoint": "https://api.groq.com/openai/v1/chat/completions",
         "auth": {"header": "Authorization", "shape": "Bearer <GROQ_API_KEY>"},
         "key_env": "GROQ_API_KEY",
+        "budget": "groq",
         "models": {"build": "qwen/qwen3.8-27b", "strong": "qwen/qwen3.8-27b"},
         "capacity": {"limit": 100, "unit": "requests", "window": "day"},
         "capacity_text": "qwen3.8-27b: 10 requests a minute, 100 a day, 8K tokens a minute, 200K a day",
@@ -81,6 +96,7 @@ PROVIDERS = [
         "endpoint": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions",
         "auth": {"header": "Authorization", "shape": "Bearer <CLOUDFLARE_API_TOKEN>"},
         "key_env": "CLOUDFLARE_API_TOKEN",
+        "config_env": {"CLOUDFLARE_ACCOUNT_ID": "CLOUDFLARE_ACCOUNT_ID"},
         "models": {"build": "@cf/openai/gpt-oss-120b", "strong": "@cf/openai/gpt-oss-120b"},
         "capacity": None,
         "capacity_text": "Workers Free: 10,000 Neurons a day, reset 00:00 UTC; a Neuron is not a request",
@@ -88,7 +104,7 @@ PROVIDERS = [
         "quality": 2,
         "source": {"url": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
                    "date": READ_ON_DATE},
-        "note": "needs an account id in the URL; the free allowance is in Neurons, so ARM cannot count it in requests",
+        "note": "the account id in the URL is filled from CLOUDFLARE_ACCOUNT_ID; the free allowance is in Neurons, so ARM cannot count it in requests",
     },
     {
         "id": "gemini",

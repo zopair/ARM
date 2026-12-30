@@ -271,3 +271,38 @@ def write_tracks_report(root, result, name="tracks-latest.json") -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return target
+
+
+def measure_cycle(root, baseline_root, candidate_root, plan_path=None) -> dict:
+    """The two tracks measured for one cycle: baseline beside candidate.
+
+    Planning: the cycle's own plan, scored against the tree it started from and the
+    tree it produced. Memory: the fixed scenario, scored against the library each
+    tree carries. The scenarios come from the evaluator's directory, never from the
+    candidate, so a candidate cannot choose the questions it answers.
+    """
+    root = Path(root)
+    plan_path = Path(plan_path or Path(candidate_root) / "development" / "plan.json")
+    planning_scenario = json.loads((root / "evaluation" / "planning" / "scenario-a.json")
+                                   .read_text(encoding="utf-8"))
+    memory_scenario = json.loads((root / "evaluation" / "memory" / "scenario-a.json")
+                                 .read_text(encoding="utf-8"))
+    plan = {"tasks": []}
+    if plan_path.is_file():
+        try:
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            plan = {"tasks": []}
+    rules = planning_scenario["protection_rules"]
+    architecture = planning_scenario["architecture"]
+    before = planning_score(architecture, rules, plan, tree_root=baseline_root,
+                            baseline_root=baseline_root)
+    after = planning_score(architecture, rules, plan, tree_root=candidate_root,
+                           baseline_root=baseline_root)
+    # A tree's library lives under library/; scoring the tree itself would read no
+    # manifest and call an empty library a measured zero.
+    memory_before = memory_score(memory_scenario, Path(baseline_root) / "library")
+    memory_after = memory_score(memory_scenario, Path(candidate_root) / "library")
+    return {"planning": {"before": before, "after": after},
+            "memory": {"before": memory_before, "after": memory_after},
+            "plan": str(plan_path)}

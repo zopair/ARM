@@ -25,10 +25,15 @@ the implementation.
 
 1. The offline benchmark stays mandatory and unchanged, so gen3 to gen6 remain
    comparable. `compare_tracks` refuses a candidate whose benchmark did not accept
-   it, whatever the tracks say.
+   it, whatever the tracks say. The benchmark's structural penalty stays visible at
+   its recorded value and is not a gate: it counts protected defects, and a
+   candidate is not asked to lower a number whose causes it may not touch.
 2. No track compensates for another. A gain on planning with a loss on memory is a
    refusal, not an average.
-3. A plan's text is not achievement. The planning total is multiplied by execution,
+3. Acceptance is one decision, in `arm.self_development.decide`: the benchmark must
+   accept, the tracks must accept, nothing may regress, the execution proof must
+   pass, the tree must be intact, and an unmeasured track is a refusal. A plan's
+   text is not achievement. The planning total is multiplied by execution,
    so a plan that changed no file scores zero.
 4. A reused tool must still match the digest recorded with its evidence. A tampered
    file that gets reused zeroes the memory track.

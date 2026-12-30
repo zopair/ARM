@@ -258,6 +258,34 @@ def prepare_evolution(root, candidate_path, baseline_root=None) -> dict:
     }
 
 
+def decide(*, integrity_violations, secret_findings, agent_execution, regression,
+           benchmark_comparison, operational_ok, tracks=None) -> dict:
+    """The acceptance decision, in one place, with every reason it can refuse.
+
+    The benchmark stays mandatory. The tracks are mandatory too: a candidate must
+    improve at least one of them without regressing another, and no gain may pay
+    for a failure elsewhere. A missing measurement is a refusal, not a pass.
+    """
+    reasons = []
+    if integrity_violations:
+        reasons.append("integrity_violations")
+    if secret_findings:
+        reasons.append("secret_findings")
+    if not agent_execution.get("passed"):
+        reasons.append("agent_execution_unproven")
+    if not regression.get("comparison", {}).get("accepted"):
+        reasons.extend(regression.get("comparison", {}).get("reasons") or ["regression_failed"])
+    if not benchmark_comparison.get("accepted"):
+        reasons.extend(benchmark_comparison.get("reasons") or ["benchmark_failed"])
+    if not operational_ok:
+        reasons.append("operational_import_probe_failed")
+    if tracks is None:
+        reasons.append("tracks_not_measured")
+    elif not tracks.get("accepted"):
+        reasons.extend(tracks.get("reasons") or ["tracks_refused"])
+    return {"accepted": not reasons, "reasons": reasons}
+
+
 def evaluate_evolution(prepared: dict, version_id, proposal: dict, timeout=180) -> dict:
     """Judge one evolved candidate and archive it only on measured improvement."""
     root = Path(prepared["root"]).resolve()
@@ -292,9 +320,24 @@ def evaluate_evolution(prepared: dict, version_id, proposal: dict, timeout=180) 
     cycle_proven = (not claims_cycle_fix
                     or (operational.get("candidate") or {}).get("reentrant_count") == 0)
     operational_ok = operational["passed"] and cycle_proven
-    accepted = (not integrity_violations and not secret_findings and agent_execution["passed"]
-                and regression["comparison"]["accepted"] and benchmark_comparison["accepted"]
-                and operational_ok)
+    # The two measurement tracks, measured on this cycle: the mandatory benchmark
+    # decides nothing on its own, and no track may pay for another's failure.
+    try:
+        from arm.tracks import compare_tracks, measure_cycle
+        measured = measure_cycle(root, baseline_root, candidate,
+                                 plan_path=(candidate / "development" / "plan.json"))
+        tracks = compare_tracks(benchmark_comparison,
+                                measured["planning"]["before"], measured["planning"]["after"],
+                                measured["memory"]["before"], measured["memory"]["after"])
+        tracks["measured"] = measured
+    except Exception as exc:  # a broken track must not silently pass a candidate
+        tracks = {"accepted": False, "reasons": [f"tracks_unavailable: {exc}"]}
+    decision = decide(integrity_violations=integrity_violations,
+                      secret_findings=secret_findings,
+                      agent_execution=agent_execution,
+                      regression=regression, benchmark_comparison=benchmark_comparison,
+                      operational_ok=operational_ok, tracks=tracks)
+    accepted = decision["accepted"]
     result = {
         "baseline_architecture": prepared["baseline_architecture"],
         "candidate_architecture": inspect_architecture(candidate),
@@ -320,6 +363,8 @@ def evaluate_evolution(prepared: dict, version_id, proposal: dict, timeout=180) 
         "fingerprints": {"baseline": tree_fingerprint(baseline_root),
                           "candidate": tree_fingerprint(candidate)},
         "accepted": accepted,
+        "decision_reasons": decision["reasons"],
+        "tracks": tracks,
     }
     if accepted:
         result["archive"] = promote_candidate(root, candidate, version_id)

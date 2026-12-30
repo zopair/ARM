@@ -37,7 +37,10 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
         "- For this proof cycle, identify one concrete missing capability and create",
         "  one reusable local tool under arm/agent_tools/; there is no fixed tool inventory.",
         "- Add a NEW test file under tests/ that exercises the tool real behavior.",
-        "- Record the new tool and test paths as task evidence; do not claim tests ran.",
+        "- Record the new tool and test paths as task evidence on the completed task, as a list,",
+        '  for example "evidence": ["arm/agent_tools/<tool>.py", "tests/test_<tool>.py"].',
+        "  A task marked completed without that evidence is treated as not done.",
+        "- The new test must import the tool it exercises and assert on its behavior; ARM runs it.",
         "- ARM will independently run the complete candidate test suite and record results.",
         "- Revise the seed plan with your own tasks, dependencies, priorities, and criteria.",
         "- Keep generated tools local/offline and avoid external side effects.",
@@ -47,6 +50,9 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
         "- Preserve Python 3.10 compatibility and the existing provider abstraction.",
         "- Do not weaken acceptance criteria, tests, lint, Bandit, isolation, or regression gates.",
         "- Do not fabricate benchmark results or claim a test was run.",
+        "- A change is measurable when it reduces a listed architecture finding, raises the",
+        "  benchmark's tool reuse, or makes the benchmark faster than the baseline's fastest run.",
+        "  A new tool that nothing calls changes no measured number; say so instead of claiming a gain.",
         "- Prefer removing a demonstrated bottleneck or coupling over cosmetic refactoring.",
         "- If evidence does not justify a safe improvement, make no changes and explain why.",
         "- Do not modify documentation to claim capabilities not implemented.",
@@ -138,6 +144,10 @@ def validate_candidate_integrity(source_root, candidate_root) -> list[str]:
     for path in source.rglob("*"):
         if not path.is_file():
             continue
+        # A compiled cache is not source: the candidate copy never carries one,
+        # so counting it would fail every run on a machine that ran the tests.
+        if "__pycache__" in path.parts or path.suffix == ".pyc":
+            continue
         relative = path.relative_to(source).as_posix()
         protected = relative in PROTECTED_FILES or relative.startswith(protected_prefixes)
         if not protected:
@@ -150,9 +160,13 @@ def validate_candidate_integrity(source_root, candidate_root) -> list[str]:
     return violations
 
 
-def self_improve(root, candidate_path, version_id, provider, timeout=180,
-                 baseline_root=None) -> dict:
-    """Run one full source-evolution cycle; archive only measured improvements."""
+def prepare_evolution(root, candidate_path, baseline_root=None) -> dict:
+    """Baseline evidence, a clean candidate, the seed backlog and the prompt.
+
+    Split out of :func:`self_improve` so a long model call can be resumed in a
+    later run without repeating the preparation, and so the prompt a candidate
+    was given can be archived with its result.
+    """
     root = Path(root).resolve()
     baseline_root = Path(baseline_root).resolve() if baseline_root else root
     if not baseline_root.is_dir():
@@ -166,9 +180,21 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
     prompt = (build_evolution_prompt(candidate_architecture, baseline_benchmark)
               + "\n\nSeed backlog (revise, expand, sequence, and execute it):\n"
               + json.dumps(seed_plan, ensure_ascii=False, indent=2))
-    if not hasattr(provider, "evolve_architecture"):
-        raise RuntimeError(f"provider {provider.name} cannot evolve ARM source")
-    proposal = provider.evolve_architecture(candidate, prompt)
+    return {
+        "root": str(root), "baseline_root": str(baseline_root), "candidate": str(candidate),
+        "baseline_architecture": baseline_architecture, "baseline_benchmark": baseline_benchmark,
+        "candidate_architecture": candidate_architecture, "seed_plan": seed_plan,
+        "plan_path": str(plan_path), "prompt": prompt,
+    }
+
+
+def evaluate_evolution(prepared: dict, version_id, proposal: dict, timeout=180) -> dict:
+    """Judge one evolved candidate and archive it only on measured improvement."""
+    root = Path(prepared["root"]).resolve()
+    baseline_root = Path(prepared["baseline_root"]).resolve()
+    candidate = Path(prepared["candidate"]).resolve()
+    seed_plan = prepared["seed_plan"]
+    baseline_benchmark = prepared["baseline_benchmark"]
     integrity_violations = validate_candidate_integrity(baseline_root, candidate)
     secret_findings = scan_candidate_for_secrets(baseline_root, candidate)
     agent_execution = _inspect_agent_execution(candidate, baseline_root, seed_plan)
@@ -182,7 +208,7 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
     accepted = (not integrity_violations and not secret_findings and agent_execution["passed"]
                 and regression["comparison"]["accepted"] and benchmark_comparison["accepted"])
     result = {
-        "baseline_architecture": baseline_architecture,
+        "baseline_architecture": prepared["baseline_architecture"],
         "candidate_architecture": inspect_architecture(candidate),
         "baseline_benchmark": baseline_benchmark,
         "candidate_benchmark": candidate_benchmark,
@@ -190,7 +216,7 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
         "benchmark_comparison": benchmark_comparison,
         "proposal": proposal,
         "agent_execution": agent_execution,
-        "development_plan": {"seed": seed_plan, "path": str(plan_path),
+        "development_plan": {"seed": seed_plan, "path": prepared["plan_path"],
                              "agent_plan_exists": (candidate / "development" / "plan.json").is_file(),
                              "agent_plan_modified": agent_execution["plan_modified"]},
         "created_tools": sorted(path.relative_to(candidate).as_posix()
@@ -215,6 +241,16 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
         )
     write_evaluation(root, result, root / "reports" / f"self-improvement-{version_id}.json")
     return result
+
+
+def self_improve(root, candidate_path, version_id, provider, timeout=180,
+                 baseline_root=None) -> dict:
+    """Run one full source-evolution cycle; archive only measured improvements."""
+    prepared = prepare_evolution(root, candidate_path, baseline_root)
+    if not hasattr(provider, "evolve_architecture"):
+        raise RuntimeError(f"provider {provider.name} cannot evolve ARM source")
+    proposal = provider.evolve_architecture(prepared["candidate"], prepared["prompt"])
+    return evaluate_evolution(prepared, version_id, proposal, timeout=timeout)
 
 
 def _inspect_agent_execution(candidate_root: Path, baseline_root: Path, seed_plan: dict) -> dict:

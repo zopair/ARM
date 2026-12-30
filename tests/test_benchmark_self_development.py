@@ -35,6 +35,26 @@ class BenchmarkTests(unittest.TestCase):
         self.assertFalse(compare_benchmarks(baseline, worse)["accepted"])
         self.assertTrue(compare_benchmarks(baseline, better)["accepted"])
 
+    def test_a_timing_gain_inside_the_baseline_spread_is_not_an_improvement(self):
+        baseline = {"tasks_total": 2, "tasks_passed": 2, "exact_matches": 2, "reuse_rate": 0.5,
+                    "architecture_penalty": 4, "median_duration_ms": 377.24,
+                    "trial_durations_ms": [296.68, 377.24, 480.29]}
+        candidate = dict(baseline, median_duration_ms=300.03,
+                         trial_durations_ms=[300.03, 299.37, 304.02])
+        result = compare_benchmarks(baseline, candidate)
+        self.assertFalse(result["improved"])
+        self.assertIn("no_measurable_improvement", result["reasons"])
+
+    def test_a_timing_gain_beyond_the_baseline_spread_counts(self):
+        baseline = {"tasks_total": 2, "tasks_passed": 2, "exact_matches": 2, "reuse_rate": 0.5,
+                    "architecture_penalty": 4, "median_duration_ms": 400,
+                    "trial_durations_ms": [380, 400, 420]}
+        candidate = dict(baseline, median_duration_ms=200,
+                         trial_durations_ms=[195, 200, 205])
+        result = compare_benchmarks(baseline, candidate)
+        self.assertTrue(result["improved"])
+        self.assertTrue(result["accepted"])
+
     def test_incomplete_baseline_is_never_accepted(self):
         baseline = {"tasks_total": 2, "tasks_passed": 1, "exact_matches": 1,
                     "reuse_rate": 0.5, "architecture_penalty": 4, "median_duration_ms": 100}

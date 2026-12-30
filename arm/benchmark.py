@@ -161,16 +161,24 @@ def compare_benchmarks(baseline: dict, candidate: dict) -> dict:
     if isinstance(before, (int, float)) and before > 0 and isinstance(after, (int, float)):
         if after > before * 1.10:
             reasons.append("benchmark_runtime_regression")
+    # A timing gain only counts when it beats the fastest run the baseline
+    # itself produced. Wall time on one machine varies by tens of percent
+    # between repetitions, so 10% under the median proves nothing on its own.
+    baseline_trials = [value for value in (baseline.get("trial_durations_ms") or [])
+                       if isinstance(value, (int, float))]
+    faster_than_baseline_spread = bool(
+        baseline_trials and isinstance(after, (int, float)) and after < min(baseline_trials))
     improved = (
         candidate.get("architecture_penalty", 0) < baseline.get("architecture_penalty", 0)
         or candidate.get("reuse_rate", 0) > baseline.get("reuse_rate", 0)
         or (isinstance(before, (int, float)) and isinstance(after, (int, float))
-            and after < before * 0.90)
+            and after < before * 0.90 and faster_than_baseline_spread)
     )
     if not improved:
         reasons.append("no_measurable_improvement")
     fields = ("tasks_passed", "exact_matches", "reuse_rate",
               "architecture_penalty", "median_duration_ms")
     return {"accepted": not reasons, "reasons": reasons, "improved": improved,
+            "timing_gain_beats_baseline_spread": faster_than_baseline_spread,
             "baseline": {key: baseline.get(key) for key in fields},
             "candidate": {key: candidate.get(key) for key in fields}}

@@ -37,6 +37,15 @@ def _architecture_penalty(report: dict) -> int:
     return sum(weights.get(item.get("severity"), 1) for item in report.get("findings", []))
 
 
+
+def _finding_identity(item: dict) -> str | None:
+    """Stable identity for one named static architecture finding."""
+    code, module = item.get("code"), item.get("module")
+    if not isinstance(code, str) or not isinstance(module, str):
+        return None
+    return f"{code}:{module}"
+
+
 def _run_once(source: Path, task_runner=None) -> dict:
     started = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="arm-benchmark-") as tmp:
@@ -127,6 +136,12 @@ def run_benchmark(root, task_runner=None, repetitions: int = 3) -> dict:
         "median_duration_ms": round(statistics.median(item["duration_ms"] for item in trials), 2),
         "architecture_penalty": _architecture_penalty(architecture),
         "architecture_findings": architecture["summary"]["findings"],
+        "architecture_findings_detail": [
+            {"id": _finding_identity(item), "code": item.get("code"),
+             "module": item.get("module"), "severity": item.get("severity")}
+            for item in architecture.get("findings", [])
+            if _finding_identity(item) is not None
+        ],
         "trial_durations_ms": [item["duration_ms"] for item in trials],
         "scope": {
             "task_files": sorted(path.name for path in (source / "tasks").glob("*.task.json")),
@@ -168,8 +183,32 @@ def compare_benchmarks(baseline: dict, candidate: dict) -> dict:
                        if isinstance(value, (int, float))]
     faster_than_baseline_spread = bool(
         baseline_trials and isinstance(after, (int, float)) and after < min(baseline_trials))
+    baseline_details = baseline.get("architecture_findings_detail")
+    candidate_details = candidate.get("architecture_findings_detail")
+    has_named_findings = isinstance(baseline_details, list) and isinstance(candidate_details, list)
+    baseline_ids = {
+        item.get("id") for item in (baseline_details or [])
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    candidate_ids = {
+        item.get("id") for item in (candidate_details or [])
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    resolved_findings = sorted(baseline_ids - candidate_ids)
+    introduced_findings = sorted(candidate_ids - baseline_ids)
+    structural_improvement = bool(
+        has_named_findings and resolved_findings and not introduced_findings
+        and candidate.get("architecture_penalty", 0)
+        <= baseline.get("architecture_penalty", 0)
+    )
+    # Older synthetic callers without named finding details retain the legacy
+    # penalty comparison. Real benchmark runs always provide named details.
+    legacy_architecture_improvement = (
+        not has_named_findings
+        and candidate.get("architecture_penalty", 0) < baseline.get("architecture_penalty", 0)
+    )
     improved = (
-        candidate.get("architecture_penalty", 0) < baseline.get("architecture_penalty", 0)
+        structural_improvement or legacy_architecture_improvement
         or candidate.get("reuse_rate", 0) > baseline.get("reuse_rate", 0)
         or (isinstance(before, (int, float)) and isinstance(after, (int, float))
             and after < before * 0.90 and faster_than_baseline_spread)
@@ -179,6 +218,9 @@ def compare_benchmarks(baseline: dict, candidate: dict) -> dict:
     fields = ("tasks_passed", "exact_matches", "reuse_rate",
               "architecture_penalty", "median_duration_ms")
     return {"accepted": not reasons, "reasons": reasons, "improved": improved,
+            "structural_improvement": structural_improvement,
+            "resolved_architecture_findings": resolved_findings,
+            "introduced_architecture_findings": introduced_findings,
             "timing_gain_beats_baseline_spread": faster_than_baseline_spread,
             "baseline": {key: baseline.get(key) for key in fields},
             "candidate": {key: candidate.get(key) for key in fields}}

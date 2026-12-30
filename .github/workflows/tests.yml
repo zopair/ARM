@@ -27,6 +27,8 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Run the example tasks through the entry point
         run: python -m arm run-all tasks
+      - name: Run the offline quality benchmark
+        run: python -m arm benchmark
 
   code-writing-layer:
     # OpenCode writes the tool; ARM gates it. Installed at run time, pinned.

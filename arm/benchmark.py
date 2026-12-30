@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import statistics
+import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -42,9 +45,32 @@ def _run_once(source: Path, task_runner=None) -> dict:
         (library / "tools").mkdir()
         (library / "manifest.json").write_text('{"version": 1, "tools": []}\n', encoding="utf-8")
         (sandbox / "logs").mkdir()
-        results = (task_runner(sandbox, sandbox / "tasks") if task_runner else
-                   run_all(sandbox / "tasks", root=sandbox, provider=DryRunProvider(),
-                           source_search=_OfflineSearch()))
+        if task_runner:
+            results = task_runner(sandbox, sandbox / "tasks")
+        else:
+            script = """import json
+from arm.providers import DryRunProvider
+from arm.runner import run_all
+
+class OfflineSearch:
+    wired = True
+    enabled = False
+    def search(self, need):
+        return {"wired": True, "enabled": False, "results": [], "sources": {},
+                "reason": "offline benchmark; no external source contacted"}
+
+results = run_all("tasks", root=".", provider=DryRunProvider(),
+                  source_search=OfflineSearch())
+print(json.dumps(results))
+"""
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(sandbox)
+            completed = subprocess.run([sys.executable, "-c", script], cwd=sandbox,
+                                       env=env, capture_output=True, text=True, timeout=180)
+            if completed.returncode:
+                raise RuntimeError("candidate benchmark failed to execute: " +
+                                   (completed.stderr or completed.stdout)[-4000:])
+            results = json.loads(completed.stdout)
         records_path = sandbox / "logs" / "attempts.jsonl"
         records = []
         if records_path.exists():

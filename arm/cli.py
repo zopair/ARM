@@ -338,6 +338,34 @@ def main(argv=None) -> int:
         except Exception as exc:
             print(f"self-improvement stopped: {exc}", file=sys.stderr)
             return 1
+        # One record per cycle, written from the same result the verdict comes from.
+        from arm.cycle_record import CycleRecord, inconsistencies, replay
+        record = CycleRecord(args.version)
+        prepared_for_record = {}
+        if args.state:
+            prepared_for_record = json.loads(Path(args.state).read_text(encoding="utf-8"))
+        if prepared_for_record.get("proposal"):
+            record.stage("prepare", baseline=str(baseline),
+                         plan=prepared_for_record.get("plan_path"))
+            record.stage("plan", path=prepared_for_record.get("plan_path"))
+            record.stage("evolve", changed=prepared_for_record["proposal"].get("changed_files", []),
+                         slices=prepared_for_record["proposal"].get("slices"))
+        record.stage("evaluate", integrity=result["integrity"]["passed"],
+                     regression=result["regression"]["comparison"]["accepted"])
+        if result.get("archive"):
+            record.stage("archive", archive_id=result["archive"].get("id"),
+                         files=result["archive"].get("files"),
+                         fingerprint=result["archive"].get("fingerprint"))
+        record.verdict(result["accepted"], result.get("reasons", []),
+                       benchmark=result["benchmark_comparison"],
+                       tracks=result.get("tracks"),
+                       archive=(result.get("archive") or {}).get("id"),
+                       verify=result.get("restore"))
+        record_path = record.write(Path(root) / "reports" / "cycles")
+        print(f"cycle record: {record_path}")
+        print(f"replay: {replay(record.to_dict())}")
+        for problem in inconsistencies(record.to_dict()):
+            print(f"record inconsistency: {problem}")
         print(f"baseline: {baseline}")
         print(f"source changes: {', '.join(result['proposal'].get('changed_files', []))}")
         print(f"integrity: {'PASS' if result['integrity']['passed'] else 'FAIL'}")

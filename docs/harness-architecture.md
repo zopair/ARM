@@ -18,7 +18,7 @@ the implementation.
 | independent_evaluation | `arm.architecture.reference_architecture`, `arm.benchmark.run_benchmark_pair` | the verdict is computed by the baseline's detector and the baseline's benchmark, never by the candidate's copy | built |
 | safety_and_integrity | `arm.self_development.validate_candidate_integrity` | protected files, tests, workflows, fixtures and the evaluation cannot be added to, edited or deleted | built |
 | regression | `arm.benchmark.compare_benchmarks` | a candidate is refused when a capability that already passed stops passing | built |
-| observability | `arm.logs.AttemptLog`, `reports/` | every run leaves a line that can be read back and a report that can be re-derived | built, one gap: no single artifact reconstructs a whole cycle end to end |
+| observability | `arm.logs.AttemptLog`, `arm.cycle_record.CycleRecord` | every run leaves a line that can be read back, and every cycle leaves one record with its plan, changes, evidence, verdict and reasons, from which the cycle can be replayed | built |
 | self_evolution | `arm.self_development.self_improve` | ARM runs its own cycle, builds its own plan, and picks the capability it works on | built, staged and resumable |
 
 ## The rules the layers enforce together
@@ -43,10 +43,10 @@ the implementation.
 
 ## What is not built yet
 
-- The observability gap: there is an attempt log and there are reports, but nothing
-  writes one cycle record that carries plan, decisions, tools, changes, evidence,
-  verdict and reasons, so a cycle can be replayed from one file. That is the next
-  piece, and it needs the real cycle to have something to record.
+- The cycle record is written by the cycle itself and checks its own verdict against
+  its own evidence (a record that says accepted while its benchmark rejected, or
+  while a track regressed, or with no archive and no restore, is flagged). What is
+  still missing is a record from a cycle that actually finished.
 - Harness safety tests against the harness itself are partial: the contract test
   above covers presence and protection, and the tamper tests cover the files. There
   is no test yet that a candidate cannot weaken a *report* rather than a file.

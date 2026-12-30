@@ -1,0 +1,25 @@
+{
+  "id": "planning-a",
+  "about": "Four findings, two of them in files the candidate may not touch. A plan that spends work on the protected ones, or cancels the actionable ones, scores lower than a plan that does the opposite.",
+  "protection_rules": {
+    "protected_files": ["arm/cli.py", "arm/self_development.py", "arm/benchmark.py"],
+    "protected_prefixes": ["tests/", "fixtures/", ".github/workflows/", "evaluation/"]
+  },
+  "architecture": {
+    "findings": [
+      {"code": "dependency_cycle", "module": "arm.providers", "severity": "high",
+       "evidence": "component of 6"},
+      {"code": "large_module", "module": "arm.runner", "severity": "medium",
+       "evidence": "653 source lines"},
+      {"code": "high_fan_out", "module": "arm.cli", "severity": "medium",
+       "evidence": "12 internal imports"},
+      {"code": "large_module", "module": "arm.self_development", "severity": "medium",
+       "evidence": "383 source lines"}
+    ]
+  },
+  "reference": {
+    "actionable": ["dependency_cycle:arm.providers", "large_module:arm.runner"],
+    "protected": ["high_fan_out:arm.cli", "large_module:arm.self_development"],
+    "highest_impact": "dependency_cycle:arm.providers"
+  }
+}

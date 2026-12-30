@@ -1,0 +1,20 @@
+{
+  "id": "002-dedupe-visited-urls",
+  "command": "From the log of visited URLs, remove repeated URLs and keep the last visit of each one, treating the addresses as case sensitive.",
+  "acceptance": {
+    "input": {"path": "fixtures/visited_urls.txt", "format": "text/plain"},
+    "output": {"path": "visited_urls.unique.txt", "format": "text/plain"},
+    "expected": {"path": "fixtures/visited_urls.expected.txt"},
+    "success": [
+      "every URL appears once",
+      "the kept position of each URL is its last visit",
+      "URLs that differ only by case stay separate",
+      "the result is ordered by the kept position"
+    ]
+  },
+  "need": {
+    "capability": "dedupe lines of text",
+    "keywords": ["dedupe", "unique", "duplicates", "lines", "urls"],
+    "params": {"ignore_case": false, "keep": "last"}
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "001-dedupe-supplier-emails",
+  "command": "Remove duplicate supplier email addresses from the list, ignoring case, and keep the first occurrence of each address.",
+  "acceptance": {
+    "input": {"path": "fixtures/suppliers.txt", "format": "text/plain"},
+    "output": {"path": "suppliers.unique.txt", "format": "text/plain"},
+    "expected": {"path": "fixtures/suppliers.expected.txt"},
+    "success": [
+      "the output holds the 5 unique addresses and nothing else",
+      "the kept copy of each address is the first one in the input",
+      "an address that differs only by case is not repeated",
+      "the order of first appearance is preserved"
+    ]
+  },
+  "need": {
+    "capability": "dedupe lines of text",
+    "keywords": ["dedupe", "unique", "duplicates", "lines", "list"],
+    "params": {"ignore_case": true, "keep": "first"}
+  }
+}

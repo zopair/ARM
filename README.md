@@ -1,0 +1,158 @@
+# ARM
+
+ARM is an execution arm. You give it a command. It states what success looks like before it starts, looks for a tool it already has, searches free sources when its library has nothing, builds only the missing piece, tests that piece in isolation, logs the attempt, and keeps the tool in its own library so the next task does not repeat the work.
+
+It is not a chat agent and it does not make decisions for anyone. It takes a task file, runs it, and leaves evidence behind.
+
+## Order of work
+
+1. **State the acceptance criteria first.** The input, the exact output, and the conditions for success. A task file without them is refused.
+2. **Search the library index.** Keywords, capability, purpose. If a tool fits, use it as it is.
+3. **Search free open-source sources.** Only when the library has no hit.
+4. **Build the gap.** Only when nothing fits. The exact need is named, the analogue it mimics is named, and only the missing piece is written.
+5. **Test in isolation.** The tool runs in its own process, with a scrubbed environment, the network blocked, a known input and a known expected output.
+6. **Log the attempt.** One JSON object per line in `logs/attempts.jsonl`.
+7. **Promote and run.** A tool that passed enters the library. A tool that failed is never promoted.
+
+## Layout
+
+```
+arm/                    the harness
+  task.py               task file and acceptance criteria, with validation
+  library.py            manifest index: load, search, promote, record reuse
+  sources.py            free source search (interface plus stub in version 1)
+  sandbox.py            isolated test runner
+  runner.py             plan -> lookup -> search -> build -> test -> log -> promote -> run
+  cli.py                python -m arm
+  providers/            model provider interface and the dry-run provider
+    seed_tools/         the implementation the dry-run provider returns for the seed gap
+library/
+  manifest.json         the index ARM searches first
+  tools/                promoted tools, one file each
+tasks/                  task files with acceptance criteria
+fixtures/               known inputs and known expected outputs
+logs/                   attempts.jsonl, one line per attempt
+runs/                   task output, written at run time
+tests/                  the test suite
+```
+
+## Task file
+
+```json
+{
+  "id": "001-dedupe-supplier-emails",
+  "command": "Remove duplicate supplier email addresses from the list, ignoring case, and keep the first occurrence of each address.",
+  "acceptance": {
+    "input": {"path": "fixtures/suppliers.txt", "format": "text/plain"},
+    "output": {"path": "suppliers.unique.txt", "format": "text/plain"},
+    "expected": {"path": "fixtures/suppliers.expected.txt"},
+    "success": [
+      "the output holds the 5 unique addresses and nothing else",
+      "the kept copy of each address is the first one in the input"
+    ]
+  },
+  "need": {
+    "capability": "dedupe lines of text",
+    "keywords": ["dedupe", "unique", "duplicates", "lines", "list"],
+    "params": {"ignore_case": true, "keep": "first"}
+  }
+}
+```
+
+`acceptance.success` is the human-readable contract. `acceptance.expected` is the machine-checkable part the isolated test compares against. `need` is what the library is searched for, and `need.params` are passed to the tool unchanged.
+
+## Library format
+
+`library/manifest.json` holds one entry per tool:
+
+```json
+{
+  "name": "dedupe_lines",
+  "purpose": "Remove duplicate lines from text, keeping the first or the last occurrence.",
+  "entry": "run",
+  "inputs": ["text: str", "params: dict with ignore_case, keep, key_pattern"],
+  "outputs": ["dict with output: str, kept: int, removed: int"],
+  "keywords": ["dedupe", "unique", "duplicates", "lines", "list", "text", "urls"],
+  "params": {"ignore_case": true, "keep": "first", "key_pattern": null},
+  "test_status": "passed",
+  "source": "built by ARM via dry-run provider (gap: dedupe lines of text)",
+  "licence": "in-repo (no separate licence)",
+  "added_at": "2026-12-30T02:31:00+00:00",
+  "reuse_count": 1
+}
+```
+
+Every tool exposes one entry point, `run(text, params)`, and returns a dict with a string `output`. That convention is what makes a tool runnable by the sandbox without per-tool wiring.
+
+Search weighs a keyword hit at 3 and a hit in the purpose text at 1, so a later task with different inputs but the same need finds the same tool.
+
+## The isolated test
+
+`arm/sandbox.py` runs the tool in a subprocess with:
+
+- its own scratch directory as the working directory
+- an environment of `PATH`, `LANG`, `PYTHONIOENCODING`, `HOME`, `TMPDIR` and nothing else, so no secret can leak in
+- a network namespace when `unshare -n` is available, and a blocked `socket` module in every case
+- a timeout, 20 seconds by default
+- the expected output compared byte for byte
+
+Promotion happens only after a pass. A mismatch, a crash, a timeout or an attempt to open a socket refuses promotion and stops the task.
+
+## Model provider
+
+`arm/providers/base.py` defines the interface: `plan(task)` and `build(need)`.
+
+`arm/providers/dry_run.py` implements it deterministically. It answers `plan` from the task itself and `build` from a small registry of seed implementations in `arm/providers/seed_tools/`. It makes no network call, needs no key and costs nothing, which is why the whole harness runs and its tests pass offline. No real provider is wired in this version.
+
+## Run the example
+
+```bash
+python -m arm run tasks/001-dedupe-supplier-emails.task.json
+python -m arm run tasks/002-dedupe-visited-urls.task.json
+python -m arm library
+```
+
+Or both tasks in order:
+
+```bash
+python -m arm run-all tasks
+```
+
+The first task finds no tool in the empty library, finds nothing in free sources, builds `dedupe_lines`, tests it in isolation, promotes it and runs it. The second task is a different job with different inputs, and it uses the same tool with different parameters (`ignore_case: false`, `keep: "last"`) without building anything:
+
+```
+task 001-dedupe-supplier-emails
+  tool:      dedupe_lines (built)
+  isolation: process,scrubbed-env,socket-block
+  output:    runs/001-dedupe-supplier-emails/suppliers.unique.txt
+
+task 002-dedupe-visited-urls
+  tool:      dedupe_lines (library)
+  isolation: process,scrubbed-env,socket-block
+  output:    runs/002-dedupe-visited-urls/visited_urls.unique.txt
+```
+
+`logs/attempts.jsonl` shows the order: `plan`, `library_lookup`, `source_search`, `build`, `test`, `promote`, `run` for the first task; `plan`, `library_lookup`, `test`, `reuse`, `run` for the second. No `build` line appears twice.
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The suite covers the task spec refusing work without acceptance criteria, the library index and its search, the sandbox refusing a mismatch, a network attempt, a timeout and a missing file, the environment scrub, the dry-run provider making no socket call, the full seed loop, reuse without rebuilding, and the `python -m arm` entry point running a task end to end.
+
+## Not built in this version
+
+- A real model provider. Only the dry-run provider exists.
+- A real free source search. `arm/sources.py` is an interface and a stub that reports it found nothing, rather than pretending it looked.
+- Parallel tasks, retries and tool versioning.
+- Any storage beyond the JSON manifest and the JSONL log.
+
+## Requirements
+
+Python 3.10 or newer. Standard library only. No paid service, no key, no model download.
+
+## Licence
+
+No licence is granted yet: the repository has no `LICENSE` file, so the default applies.

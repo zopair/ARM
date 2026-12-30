@@ -5,18 +5,25 @@ provider to use, calls it through its adapter, and moves on when one answers
 "quota spent" or "key refused". Every choice and every switch is written down
 with the provider, the ratio it was chosen on and the reason, and the counters
 are persisted in the attempt log so the next task sees them.
+
+A 429 is not a reason to leave: a short retry sets the provider aside for that
+wait (capped) and the loop comes back to it in the same run. A real exhaustion
+takes it out for the window. A provider whose endpoint is missing a value its
+template needs is a typed configuration error, dropped like any other failure.
 """
 
 from __future__ import annotations
 
 import os
+import time
 from datetime import datetime, timezone
 
 from arm.providers import adapters, registry
 from arm.providers.base import PLAN_STEPS, BuildResult, Provider, ProviderError
-from arm.providers.contract import AuthFailed, Completion, ProviderError_, QuotaExhausted
+from arm.providers.contract import (DEFAULT_COOLDOWN_SECONDS, MAX_COOLDOWN_SECONDS, AuthFailed,
+                                    Completion, ProviderError_, QuotaExhausted, RateLimited)
 from arm.providers.gemini import build_different_prompt, build_prompt, build_reduced_prompt
-from arm.providers.rotation import Ledger, choose, window_key
+from arm.providers.rotation import Ledger, budget_id, choose, window_key
 from arm.providers.toolcode import parse_answer
 
 DEFAULT_MAX_CALLS = 6
@@ -30,7 +37,8 @@ class RegistryProvider(Provider):
     supports_escalation = True
 
     def __init__(self, entries=None, keys=None, transport=None, timeout=DEFAULT_TIMEOUT,
-                 max_calls=DEFAULT_MAX_CALLS, now=None, ledger=None):
+                 max_calls=DEFAULT_MAX_CALLS, now=None, ledger=None, config=None,
+                 environ=None, sleep=None):
         self.entries = list(entries if entries is not None else registry.entries())
         self._keys = dict(keys or {})
         self.transport = transport
@@ -38,6 +46,12 @@ class RegistryProvider(Provider):
         self.max_calls = int(max_calls)
         self._now = now or (lambda: datetime.now(timezone.utc))
         self.ledger = ledger or Ledger()
+        #: values an endpoint template needs, per provider id or by placeholder name
+        self.config = dict(config or {})
+        #: where an endpoint's other placeholders are read from; None means os.environ
+        self.environ = environ
+        #: how a cooldown is waited out; the tests pass a clock instead of a sleep
+        self._sleep = sleep or time.sleep
         self.calls = 0
         self.reserved = 0
         self.call_log = []
@@ -134,10 +148,20 @@ class RegistryProvider(Provider):
                 self.no_key_logged.add(spec["id"])
                 self.call_log.append({"provider": spec["id"], "outcome": "no_key",
                                       "reason": f"no key for {spec['id']} in this environment"})
+        waited = set()
         while True:
             now = self._now()
             choice = choose(available, self.ledger, now, exclude=self.excluded)
             if choice.provider is None:
+                if choice.retry_at is not None and choice.retry_budget not in waited:
+                    waited.add(choice.retry_budget)
+                    seconds = min(max((choice.retry_at - now).total_seconds(), 0.0),
+                                  MAX_COOLDOWN_SECONDS)
+                    self.call_log.append({"provider": choice.retry_budget, "outcome": "wait",
+                                          "seconds": round(seconds, 1),
+                                          "reason": choice.reason})
+                    self._sleep(seconds)
+                    continue
                 raise ProviderError(choice.reason)
             spec = choice.provider
             model = spec["models"]["strong" if strong else "build"]
@@ -150,12 +174,26 @@ class RegistryProvider(Provider):
             try:
                 completion: Completion = adapters.call(
                     spec, prompt=prompt, model=model, key=self.key_for(spec),
-                    timeout=self.timeout, transport=self.transport)
+                    timeout=self.timeout, transport=self.transport,
+                    config=self.config, environ=self.environ)
+            except RateLimited as exc:
+                seconds = exc.retry_after
+                if seconds is None:
+                    seconds = DEFAULT_COOLDOWN_SECONDS
+                seconds = min(max(float(seconds), 1.0), MAX_COOLDOWN_SECONDS)
+                self.ledger.record_cooldown(spec["id"], now, seconds, str(exc),
+                                            budget=budget_id(spec))
+                switches.append(f"{spec['id']} cooling down for {seconds:g}s ({exc})")
+                self.call_log.append({**entry, "outcome": "cooling", "detail": str(exc),
+                                      "cooldown": seconds})
+                continue
             except QuotaExhausted as exc:
                 self.excluded.add(spec["id"])
                 switches.append(f"{spec['id']} dropped: quota ({exc})")
                 if spec.get("capacity"):
-                    self.ledger.record_exhausted(spec["id"], spec["capacity"]["window"], now, str(exc))
+                    self.ledger.record_exhausted(spec["id"], spec["capacity"]["window"], now,
+                                                 str(exc), budget=budget_id(spec),
+                                                 reset_at=exc.reset_at)
                 self.call_log.append({**entry, "outcome": "quota", "detail": str(exc)})
                 continue
             except AuthFailed as exc:
@@ -171,7 +209,7 @@ class RegistryProvider(Provider):
             self.calls += 1
             if spec.get("capacity"):
                 self.ledger.record_use(spec["id"], spec["capacity"]["window"], now,
-                                       model=model, task=self.task_id)
+                                       budget=budget_id(spec), model=model, task=self.task_id)
             self.call_log.append({**entry, "outcome": "ok",
                                   "tokens_in": completion.tokens_in,
                                   "tokens_out": completion.tokens_out})
@@ -190,13 +228,17 @@ def ledger_snapshot(entries, records, now=None) -> list:
     out = []
     for entry in entries:
         capacity = entry.get("capacity")
-        row = {"provider": entry["id"], "route": entry["route"], "vendor": entry["vendor"],
-               "capacity": capacity, "capacity_text": entry.get("capacity_text")}
+        budget = budget_id(entry)
+        row = {"provider": entry["id"], "budget": budget, "route": entry["route"],
+               "vendor": entry["vendor"], "capacity": capacity,
+               "capacity_text": entry.get("capacity_text")}
         if capacity:
-            row["used"] = ledger.used(entry["id"], capacity["window"], now)
+            row["used"] = ledger.used(budget, capacity["window"], now)
             row["window"] = window_key(capacity["window"], now)
             row["ratio"] = round(row["used"] / capacity["limit"], 4)
-        until = ledger.exhausted_until(entry["id"])
+        until = ledger.exhausted_until(budget)
         row["exhausted_until"] = until.isoformat(timespec="seconds") if until else None
+        cooling = ledger.cooling_until(budget)
+        row["cooling_until"] = cooling.isoformat(timespec="seconds") if cooling else None
         out.append(row)
     return out

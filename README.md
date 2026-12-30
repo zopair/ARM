@@ -369,3 +369,27 @@ Python 3.10 or newer. Standard library only. No paid service, no key, no model d
 ## Licence
 
 No licence is granted yet: the repository has no `LICENSE` file, so the default applies.
+
+
+## Inspecting and evolving ARM itself
+
+ARM can now produce a static, machine-readable model of its own Python architecture:
+
+```bash
+python -m arm architecture
+python -m arm architecture --json
+```
+
+The report at `reports/architecture.json` lists Python modules, statically observed imports, dependency edges, module sizes, and deterministic findings such as import cycles and high fan-out. Findings include proposed remedies. This is a source-derived model, not a complete runtime call graph: dynamic imports and runtime behavior are explicitly outside its current scope.
+
+A candidate change is evaluated in a separate workspace. The source checkout is never edited by candidate creation or evaluation:
+
+```bash
+python -m arm candidate-create ../arm-candidate
+# Make proposed source changes only inside ../arm-candidate.
+python -m arm candidate-evaluate ../arm-candidate --version candidate-001
+```
+
+Evaluation runs the same unittest regression command against the current checkout and candidate, records both outcomes and durations, and rejects a failing baseline, a failing candidate, or a candidate whose regression suite is more than 10% slower. An accepted candidate is archived under `.arm/versions/<version-id>/`; `.arm/current-version.txt` records the latest accepted archive. The archive is recoverable, but promotion does not overwrite the active checkout or merge a branch.
+
+**Current boundary:** ARM now has architecture inspection, deterministic diagnostic recommendations, isolated candidate workspaces, regression comparison, rejection, and version archives. The provider interface still builds task tools rather than proposing and applying multi-file changes to ARM's own source. Therefore autonomous architectural change generation and recursive self-improvement are not yet established. Candidate edits currently require an external development actor; the next stage is to connect a dedicated architecture-change proposal/apply interface and evaluate it through this candidate gate.

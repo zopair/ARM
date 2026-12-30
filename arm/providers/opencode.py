@@ -179,6 +179,7 @@ class OpenCodeProvider(Provider):
                            else _env_int("ARM_OPENCODE_TIMEOUT", DEFAULT_TIMEOUT))
         self._runner = runner or run_opencode
         self.calls = 0
+        self.reserved = 0
         self.call_log = []
         self.task_id = None
         self.last_model = None
@@ -193,6 +194,13 @@ class OpenCodeProvider(Provider):
         self.call_log = []
         self.task_id = task_id
         self.last_model = None
+
+    def reserve_calls(self, count: int = 1) -> None:
+        """Hold calls back so a retry cannot take the slot the reduced route needs."""
+        self.reserved = max(0, int(count))
+
+    def release_reservation(self) -> None:
+        self.reserved = 0
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return f"<OpenCodeProvider model={self.model} calls={self.calls}/{self.max_calls}>"
@@ -239,7 +247,7 @@ class OpenCodeProvider(Provider):
                 "opencode is not installed, so the opencode provider cannot write a tool; "
                 "install it (npm i -g @opencode/cli) or run with another --provider"
             )
-        if self.calls >= self.max_calls:
+        if self.calls >= self._allowed_calls():
             raise ProviderError(self._cap_message())
         model = model or self.model
         self.calls += 1
@@ -281,8 +289,15 @@ class OpenCodeProvider(Provider):
             source=f"built by ARM via opencode provider (model {model}; gap: {capability})",
         )
 
+    def _allowed_calls(self) -> int:
+        """The cap minus what is held back for another route."""
+        return max(0, self.max_calls - self.reserved)
+
     def _cap_message(self) -> str:
-        return (
+        message = (
             f"model call cap reached: {self.calls} of {self.max_calls} opencode runs used for "
-            "this task; refusing to start another"
+            "this task"
         )
+        if self.reserved:
+            message += f" ({self.reserved} run(s) held for the reduced route)"
+        return message + "; refusing to start another"

@@ -146,6 +146,18 @@ class CapAndModelTests(unittest.TestCase):
         self.assertIn("call cap reached: 2 of 2", str(caught.exception))
         self.assertEqual(len(runner.calls), 2)
 
+    def test_a_reserved_run_is_held_back_for_the_reduced_route(self):
+        provider, runner = make_provider([ok()], max_calls=2)
+        provider.reserve_calls(1)
+        provider.build(NEED, acceptance=ACCEPTANCE)
+        with self.assertRaises(ProviderError) as caught:
+            provider.build(NEED, acceptance=ACCEPTANCE)
+        self.assertIn("held for the reduced route", str(caught.exception))
+        self.assertEqual(len(runner.calls), 1)
+        provider.release_reservation()
+        provider.build(NEED, acceptance=ACCEPTANCE)
+        self.assertEqual(len(runner.calls), 2)
+
     def test_the_cap_resets_for_each_task(self):
         provider, _ = make_provider([ok()], max_calls=1)
         provider.build(NEED, acceptance=ACCEPTANCE)

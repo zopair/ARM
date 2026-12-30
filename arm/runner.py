@@ -267,6 +267,8 @@ class _Run:
         return self._promote_and_run(build, gates)
 
     def route_reduced(self):
+        if hasattr(self.provider, "release_reservation"):
+            self.provider.release_reservation()
         failure = "no build was produced"
         if self.state["gates"] is not None:
             failure = self.state["gates"]["output"]
@@ -474,6 +476,9 @@ def run_task(task_path, root=None, provider=None, timeout=20) -> dict:
     provider = provider or DryRunProvider()
     if hasattr(provider, "start_task"):
         provider.start_task(task.id)
+    if hasattr(provider, "reserve_calls"):
+        # the reduced route is the one that still delivers something, so it keeps a call
+        provider.reserve_calls(1)
 
     plan = provider.plan(task)
     log.append(task.id, "plan", provider=provider.name, steps=plan["steps"],

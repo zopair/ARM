@@ -206,6 +206,18 @@ class CallCapTests(unittest.TestCase):
         self.assertEqual(provider.calls, 0)
         self.assertEqual(provider.call_log, [])
 
+    def test_a_reserved_call_is_held_back_for_the_reduced_route(self):
+        provider, transport = make_provider([(200, fixture("response_ok.json"))], max_calls=2)
+        provider.reserve_calls(1)
+        provider.build(NEED, acceptance=ACCEPTANCE)
+        self.assertEqual(provider.calls, 1)
+        with self.assertRaises(ProviderError) as caught:
+            provider.build(NEED, acceptance=ACCEPTANCE)
+        self.assertIn("held for the reduced route", str(caught.exception))
+        provider.release_reservation()
+        provider.build(NEED, acceptance=ACCEPTANCE)
+        self.assertEqual(provider.calls, 2)
+
     def test_the_cap_message_names_the_quota(self):
         provider, _ = make_provider([(429, fixture("response_429.json"))], max_calls=2)
         with self.assertRaises(ProviderError) as caught:

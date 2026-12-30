@@ -247,6 +247,7 @@ class GeminiProvider(Provider):
         self.backoff_seconds = float(backoff_seconds if backoff_seconds is not None
                                      else _env_float("ARM_GEMINI_BACKOFF", DEFAULT_BACKOFF_SECONDS))
         self.calls = 0
+        self.reserved = 0
         self.retries_used = 0
         self.call_log = []
         self.task_id = None
@@ -264,6 +265,13 @@ class GeminiProvider(Provider):
         self.call_log = []
         self.task_id = task_id
         self.last_model = None
+
+    def reserve_calls(self, count: int = 1) -> None:
+        """Hold calls back so a retry cannot take the slot the reduced route needs."""
+        self.reserved = max(0, int(count))
+
+    def release_reservation(self) -> None:
+        self.reserved = 0
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return f"<GeminiProvider model={self.model} calls={self.calls}/{self.max_calls}>"
@@ -349,7 +357,7 @@ class GeminiProvider(Provider):
 
         last_reason = ""
         while True:
-            if self.calls >= self.max_calls:
+            if self.calls >= self._allowed_calls():
                 raise ProviderError(self._cap_message(last_reason))
             self.calls += 1
             self.last_model = model
@@ -360,7 +368,7 @@ class GeminiProvider(Provider):
             last_reason = _error_reason(status, body)
             if status not in RETRY_STATUSES:
                 raise ProviderError(f"the Gemini API refused the request: {last_reason}")
-            if self.calls >= self.max_calls:
+            if self.calls >= self._allowed_calls():
                 raise ProviderError(self._cap_message(last_reason))
             if self.retries_used >= self.max_retries:
                 raise ProviderError(
@@ -371,10 +379,16 @@ class GeminiProvider(Provider):
             self.call_log[-1]["backoff_seconds"] = delay
             self._sleep(delay)
 
+    def _allowed_calls(self) -> int:
+        """The cap minus what is held back for another route."""
+        return max(0, self.max_calls - self.reserved)
+
     def _cap_message(self, last_reason: str) -> str:
         message = (
             f"model call cap reached: {self.calls} of {self.max_calls} calls used for this task"
         )
+        if self.reserved:
+            message += f" ({self.reserved} call(s) held for the reduced route)"
         if last_reason:
             message += f" (last response: {last_reason})"
         return message + "; refusing to send another request"

@@ -37,9 +37,19 @@ class ScriptedProvider(Provider):
         self.queue = {"build": list(builds), "repair": list(repairs), "escalate": list(escalations),
                       "rebuild": list(rebuilds), "reduce": list(reductions)}
         self.sequence = []
+        self.timeline = []
         self.calls = 0
+        self.reserved = 0
         self.supports_repair = repair_supported
         self.supports_escalation = escalation_supported
+
+    def reserve_calls(self, count=1):
+        self.timeline.append("reserve")
+        self.reserved = count
+
+    def release_reservation(self):
+        self.timeline.append("release")
+        self.reserved = 0
 
     def plan(self, task):
         return {"provider": self.name, "command": task.command,
@@ -47,6 +57,7 @@ class ScriptedProvider(Provider):
 
     def _next(self, kind):
         self.sequence.append(kind)
+        self.timeline.append(kind)
         self.calls += 1
         if not self.queue[kind]:
             raise ProviderError(f"the scripted provider has no {kind} left")
@@ -216,6 +227,15 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(first["tool"], "strong_tool")
         self.assertIsInstance(first["duration_s"], float)
         self.assertIsInstance(first["model_calls"], int)
+
+    def test_a_call_is_reserved_for_the_reduced_route_and_released_there(self):
+        provider = ScriptedProvider(builds=[build("first_tool")], repairs=[build("repaired_tool")],
+                                    escalations=[build("strong_tool")], rebuilds=[build("other_tool")],
+                                    reductions=[build("reduced_tool")])
+        self.run_with(provider, fake_gates({"reduced_tool"}))
+        self.assertEqual(provider.timeline[0], "reserve")
+        self.assertIn("release", provider.timeline)
+        self.assertLess(provider.timeline.index("release"), provider.timeline.index("reduce"))
 
     def test_the_report_command_groups_routes_by_task(self):
         provider = ScriptedProvider(builds=[build("first_tool")])

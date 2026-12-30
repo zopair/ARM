@@ -129,6 +129,14 @@ def main(argv=None) -> int:
 
     sub.add_parser("benchmark", help="run repeated offline acceptance and tool-reuse benchmark")
 
+    versions_parser = sub.add_parser("versions", help="the accepted versions, their fingerprints and their archives")
+    versions_parser.add_argument("--verify", action="store_true",
+                                 help="re-hash every archived version against its record")
+    versions_parser.add_argument("--restore", default=None, metavar="ID",
+                                 help="copy an archived version into --to and prove it matches")
+    versions_parser.add_argument("--to", default=None, help="destination for --restore (must not exist)")
+    versions_parser.add_argument("--json", action="store_true")
+
     improve_parser = sub.add_parser("self-improve", help="ask OpenCode to improve ARM in an isolated candidate")
     improve_parser.add_argument("path", help="separate candidate workspace path")
     improve_parser.add_argument("--version", required=True, help="accepted archive identifier")
@@ -213,6 +221,28 @@ def main(argv=None) -> int:
             print(f"  keywords: {', '.join(entry['keywords'])}")
             print(f"  test: {entry['test_status']} | source: {entry['source']} | reused {entry.get('reuse_count', 0)}x")
         return 0
+    if args.command == "versions":
+        from arm import versions as version_log
+        if args.restore:
+            if not args.to:
+                print("--restore needs --to", file=sys.stderr)
+                return 2
+            result = version_log.restore(root, args.restore, args.to)
+            print(json.dumps(result, indent=2) if args.json else
+                  f"restored {result['id']} to {result['path']}: matches record {result['matches_record']}")
+            return 0 if result["matches_record"] else 1
+        if args.verify:
+            result = version_log.verify(root)
+            print(json.dumps(result, indent=2) if args.json else
+                  "\n".join(f"{item['id']}: {'ok' if item['ok'] else item['reason']}"
+                             for item in result["results"]) or "no versions recorded")
+            return 0 if result["passed"] else 1
+        log = version_log.load(root)
+        print(json.dumps(log, indent=2) if args.json else
+              "\n".join(f"{item['id']}: {item.get('commit', '')} {item.get('fingerprint', {}).get('sha256', '')[:12]}"
+                         for item in log["versions"]) or "no versions recorded")
+        return 0
+
     if args.command == "benchmark":
         result = run_benchmark(root)
         print(json.dumps(result, indent=2, ensure_ascii=False))

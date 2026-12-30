@@ -1,57 +1,99 @@
 {
   "schema_version": 1,
-  "objective": "Remove the highest-severity architecture defect in the provider package without regressing acceptance, reuse, tests or architecture findings, and keep the verification helper local and testable.",
+  "objective": "Autonomously improve ARM through evidence-led planning, structural refactoring, tool creation, and verified execution.",
   "baseline": {
     "tasks_passed": 2,
     "tasks_total": 2,
-    "architecture_penalty": 10,
-    "median_duration_ms": 646.67
+    "architecture_penalty": 6,
+    "median_duration_ms": 549.1
   },
   "tasks": [
     {
-      "id": "PROV-001",
-      "title": "Break the eager provider package re-export cycle",
-      "rationale": "arm.providers is the only high-severity finding: its __init__ eagerly imports every provider implementation while those modules import the package, producing a cyclic component of six modules and also pushing the package over the fan-out threshold. Lazy public re-exports remove the eager dependency without changing the public provider interface.",
+      "id": "SRC-001",
+      "title": "Split arm.sources into cohesive core and adapter modules",
+      "target_finding": {
+        "id": "large_module:arm.sources",
+        "code": "large_module",
+        "module": "arm.sources",
+        "baseline_evidence": "552 source lines"
+      },
+      "rationale": "arm.sources is 552 lines and mixes transport/data helpers, three vendor adapters, and multi-source orchestration. Splitting along those already-present responsibilities removes the large_module finding while keeping arm.sources as the public facade.",
       "priority": "high",
       "dependencies": [],
       "status": "completed",
       "acceptance_criteria": [
-        "inspect_architecture on the candidate has no dependency_cycle:arm.providers and no high_fan_out:arm.providers finding.",
-        "No named architecture finding is introduced and the weighted penalty does not exceed the baseline of 10.",
-        "Importing arm.providers does not eagerly load dry_run, gemini, opencode or registry_provider, while public names and submodule imports still resolve.",
-        "The new regression test file exercises both the lazy provider behavior and the architecture check tool, and runs offline."
+        "Move shared types, transport, normalisation and status helpers into arm/source_core.py with zero internal imports.",
+        "Move GitHub, PyPI and Hugging Face adapters into arm/source_adapters.py with one internal import (arm.source_core).",
+        "Keep arm/sources.py as the public facade re-exporting every public name callers previously imported, and keep SourceSearch there.",
+        "The static architecture report no longer contains large_module:arm.sources and contains no new large_module or high_fan_out finding for arm.source_core, arm.source_adapters or arm.sources.",
+        "tests/test_sources_split.py passes and all existing regression tests remain unchanged and passing."
       ],
       "evidence": [
-        "arm/providers/__init__.py",
-        "arm/agent_tools/architecture_check.py",
-        "tests/test_architecture_check.py"
+        "arm/sources.py",
+        "arm/source_core.py",
+        "arm/source_adapters.py",
+        "tests/test_sources_split.py",
+        "arm/agent_tools/module_api_check.py",
+        "tests/test_module_api_check.py"
       ]
     },
     {
-      "id": "TOOL-001",
-      "title": "Add an offline architecture finding comparison tool",
-      "rationale": "The benchmark exposes named finding identities but there was no local helper to compare two repository trees directly or reject introduced findings while checking penalty movement. The helper supports verifying this change and future structural work; the tool itself is not claimed to change any benchmark number.",
+      "id": "CAP-001",
+      "title": "Verify facade API preservation across module splits with an offline helper",
+      "rationale": "Existing architecture_check compares findings but cannot detect a split that silently drops a public symbol. A local AST-only checker was needed to verify that the arm.sources facade still binds every public baseline definition.",
       "priority": "medium",
       "dependencies": [
-        "PROV-001"
+        "SRC-001"
       ],
       "status": "completed",
       "acceptance_criteria": [
-        "arm/agent_tools/architecture_check.py reports stable code:module finding identities, weighted penalty, resolved/introduced findings and a no_worse result.",
-        "Its command line prints JSON and exits non-zero when a candidate introduces a finding or raises the penalty.",
-        "tests/test_architecture_check.py imports the tool, asserts on its behavior, covers both temporary trees and the CLI, and passes under the candidate test suite.",
-        "The tool uses only the local architecture inspector and performs no network or filesystem writes outside temporary test directories."
+        "Create arm/agent_tools/module_api_check.py using only the standard library and static AST inspection.",
+        "Detect missing public definitions and accept re-exported facade names while ignoring private helpers.",
+        "Add tests/test_module_api_check.py importing the tool and asserting preserved and missing-symbol behavior plus CLI exit status.",
+        "Record the tool and its test as evidence on this completed task."
       ],
       "evidence": [
-        "arm/agent_tools/architecture_check.py",
-        "tests/test_architecture_check.py"
+        "arm/agent_tools/module_api_check.py",
+        "tests/test_module_api_check.py"
+      ]
+    },
+    {
+      "id": "RUN-001",
+      "title": "Reduce arm.runner size and internal fan-out",
+      "target_finding": {
+        "id": "large_module:arm.runner",
+        "code": "large_module",
+        "module": "arm.runner",
+        "baseline_evidence": "653 source lines"
+      },
+      "rationale": "arm.runner also has high_fan_out with 7 internal imports. A safe split needs dependency layering so no extracted module inherits high_fan_out; deferred to keep the current candidate small and low-risk.",
+      "priority": "medium",
+      "dependencies": [],
+      "status": "pending",
+      "acceptance_criteria": [
+        "Remove both large_module:arm.runner and high_fan_out:arm.runner from the candidate architecture report.",
+        "Ensure every extracted runner module has fewer than 4 internal imports and fewer than 501 lines.",
+        "Do not introduce any new architecture finding and preserve all existing regression tests.",
+        "Add focused regression tests for any new module boundary or public facade behavior."
+      ]
+    },
+    {
+      "id": "PROT-001",
+      "title": "Document protected architecture findings for future cycles",
+      "rationale": "high_fan_out in arm.cli and arm.self_development sits in integrity-protected files (arm/cli.py and arm/self_development.py) and cannot be fixed by a candidate. high_fan_out in arm.providers.registry_provider remains editable but is deliberately left for a separate provider-focused change.",
+      "priority": "low",
+      "dependencies": [],
+      "status": "pending",
+      "acceptance_criteria": [
+        "Do not modify integrity-protected files; verify with validate_candidate_integrity.",
+        "Keep provider behavior unchanged in this candidate; revisit registry_provider fan-out only with provider contract tests and a measured finding reduction."
       ]
     }
   ],
   "agent_instructions": [
-    "This plan replaces the seed backlog with the defects and tooling the inspected evidence actually justifies.",
-    "Measure a structural change by named findings disappearing with no new findings, not by moving or hiding the graph.",
-    "Keep the new tool offline and verify it with a new test that imports and exercises it.",
-    "Do not claim benchmark or test execution results that were not observed."
+    "This plan replaces the seed backlog based on direct source and architecture evidence.",
+    "A structural change is only accepted when a named finding disappears, no new finding appears, and the operational import probe passes.",
+    "Only mark tasks completed when tests and acceptance evidence exist.",
+    "Do not claim benchmark improvement; ARM's independent gates decide acceptance."
   ]
 }

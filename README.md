@@ -503,6 +503,23 @@ evaluation, regression, integrity, and promotion controls remain outside the
 candidate's authority. This preserves freedom to develop while keeping acceptance
 evidence independently checked.
 
+## Accepted versions
+
+An accepted cycle is archived under `.arm/versions/<id>` and recorded in
+`reports/versions.json` with a fingerprint of its content: file count and a
+SHA-256 over every path and every byte.
+
+```bash
+python -m arm versions                    # what is recorded
+python -m arm versions --verify           # re-hash every archive against its record
+python -m arm versions --restore gen4-2026-12-30 --to /tmp/checkout
+```
+
+`--verify` fails when an archived version no longer matches its record.
+`--restore` copies a version into a new directory and proves the copy matches,
+and refuses a destination that already exists, so a restore cannot overwrite
+work that was never accepted. A recorded version is never rewritten.
+
 ## What a candidate may change, and what it may not
 
 A candidate runs in its own copy of the tree. Some of that copy is the thing
@@ -518,8 +535,15 @@ Protected, because it is the evaluation itself:
 | `fixtures/` | the reference data every measured task is checked against, including `fixtures/trials/` |
 | `tasks/*.task.json` | the seed task files the offline benchmark measures |
 | `.github/workflows/` | the CI that runs the gates |
-| `arm/benchmark.py`, `arm/architecture.py`, `arm/evolution.py`, `arm/self_development.py`, `arm/import_probe.py`, `arm/gates.py`, `arm/sandbox.py`, `arm/cli.py` | the evaluator, the detector, the isolation, the probe that checks the detector against reality |
+| `arm/benchmark.py`, `arm/evolution.py`, `arm/self_development.py`, `arm/import_probe.py`, `arm/versions.py`, `arm/gates.py`, `arm/sandbox.py`, `arm/cli.py` | the evaluator, the measurement, the isolation, the operational probe, the version record |
+| `reports/versions.json` | the record of what was accepted, with fingerprints |
 | `requirements-dev.txt` | the gate tools |
+
+`arm/architecture.py` is deliberately **not** protected. A candidate may improve
+the analyser; what it may not do is decide what its own tree is measured to
+contain. The verdict runs the baseline's detector over the candidate tree
+(`arm.architecture.reference_architecture`), the detector's own tests are
+protected, and the operational probe is run from the baseline copy the same way.
 
 Open, because it is where the work happens: `arm/` source apart from the files
 above, `tasks/trials/`, `development/plan.json`, and everything under `runs/`.

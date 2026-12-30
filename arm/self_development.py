@@ -35,6 +35,13 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
         "- The proof also requires one reusable local tool under arm/agent_tools/ that you",
         "  build because you needed it; there is no fixed tool inventory. That is a",
         "  requirement of the evidence, not the whole task: a tool alone changes no number.",
+        "- You may work on any layer that is not protected: the source, the planning",
+        "  engine, your own analysis and tooling, memory and lessons, reporting. You may",
+        "  not change the gates, the measurement, the reference tests, the reference",
+        "  fixtures or the record of accepted versions; you may propose an improvement",
+        "  to them in your summary, and the owner decides.",
+        "- If a task in the backlog you were given is not worth doing, mark it cancelled",
+        "  with the reason in its evidence instead of silently dropping it.",
         "- Add a NEW test file under tests/ that exercises the tool real behavior.",
         "- Record the new tool and test paths as task evidence on the completed task, as a list,",
         '  for example "evidence": ["arm/agent_tools/<tool>.py", "tests/test_<tool>.py"].',
@@ -71,10 +78,20 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
 
 
 PROTECTED_FILES = {
-    "arm/benchmark.py", "arm/architecture.py", "arm/evolution.py",
-    "arm/self_development.py", "arm/providers/opencode.py", "arm/gates.py",
-    "arm/sandbox.py", "arm/cli.py", "arm/import_probe.py", "requirements-dev.txt",
+    "arm/benchmark.py", "arm/evolution.py", "arm/self_development.py",
+    "arm/providers/opencode.py", "arm/gates.py", "arm/sandbox.py", "arm/cli.py",
+    "arm/import_probe.py", "arm/versions.py", "requirements-dev.txt",
 }
+
+#: Files a candidate may never change even though they are not source: the record
+#: of what was accepted is evidence about the reference versions, not work.
+PROTECTED_EVIDENCE = {"reports/versions.json"}
+
+#: The architecture analyser is deliberately NOT protected: a candidate may
+#: improve it. The verdict never reads the candidate's copy — the benchmark runs
+#: the baseline's detector over the candidate tree (arm/architecture.py
+#: reference_architecture) — and the detector's own tests are protected, so a
+#: candidate cannot change what its own tree is measured to contain.
 
 #: Directories the candidate may not change at all: the acceptance tests, the CI
 #: definition, and the reference fixtures every measured task is checked against.
@@ -90,7 +107,7 @@ PROTECTED_TASK_DIR = "tasks/"
 def is_protected_path(relative: str) -> bool:
     """Is this repository path part of the evaluation, not of the work?"""
     relative = relative.as_posix() if isinstance(relative, Path) else str(relative)
-    if relative in PROTECTED_FILES:
+    if relative in PROTECTED_FILES or relative in PROTECTED_EVIDENCE:
         return True
     if relative.startswith(PROTECTED_PREFIXES):
         return True

@@ -73,6 +73,14 @@ class PlanningTrackTest(unittest.TestCase):
         self.assertEqual(result["metrics"]["execution"], 0.0)
         self.assertEqual(result["total"], 0.0)
 
+    def test_a_plan_that_completes_nothing_scores_zero(self):
+        plan = {"tasks": [{"id": "E-1", "target_finding": {"id": "dependency_cycle:arm.providers"},
+                           "status": "pending"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            result = _score(plan, Path(tmp))
+        self.assertEqual(result["metrics"]["execution"], 0.0)
+        self.assertEqual(result["total"], 0.0)
+
     def test_a_named_file_that_did_not_change_is_not_evidence(self):
         plan = {"tasks": [{"id": "D-1", "target_finding": {"id": "dependency_cycle:arm.providers"},
                            "status": "completed", "evidence": ["arm/cli.py"]}]}

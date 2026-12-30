@@ -31,8 +31,10 @@ candidate's. Four metrics in [0, 1]:
 | `execution` | completed tasks naming at least one file that exists in the tree and differs from the baseline ÷ completed tasks | trusts the cited file list; the change is checked against the tree, not the claim |
 
 `total` = mean of the four × `execution`. A plan that marks work complete without
-a change behind it scores zero however well it reads. A cancellation with no
-reason is recorded in the evidence and does not count as correct.
+a change behind it scores zero however well it reads, and a plan that completes
+nothing scores zero too: half marks for a plan that changed no file would be a
+number about its prose. A cancellation with no reason is recorded in the evidence
+and does not count as correct.
 
 ## Track 2: memory and accumulation
 
@@ -70,6 +72,15 @@ other or for the benchmark.
   runs differ, so a number that moves on its own is visible rather than read as
   progress.
 
+## What the trial cycle scores
+
+`evaluation/run_tracks.py` scores the cycle's own plan
+(`<candidate>/development/plan.json`) against the baseline's detector run over the
+baseline tree (`--architecture-from .`), with the protection rules the real
+integrity gate enforces. The CI job that runs the cycle calls it in the same job,
+after the cycle, and prints the result, so the trial's numbers come from the tree
+the cycle produced rather than from a summary of it.
+
 ## Identical baseline and candidate
 
 Condition: both tracks run on an identical baseline and candidate, twice each, on
@@ -96,9 +107,9 @@ What this shows, and what it does not:
 
 ## Test count
 
-`python -m unittest discover -s tests`: 298 tests, OK (3 skipped), up from 283 on
-`1a04261`. Fifteen new tests in `tests/test_tracks.py`, positive and negative:
+`python -m unittest discover -s tests`: 299 tests, OK (3 skipped), up from 283 on
+`1a04261`. Sixteen new tests in `tests/test_tracks.py`, positive and negative:
 a full-marks plan, a plan that works on a protected file and cancels the real work,
-a prose-only plan, a cited file that did not change, a tampered library, a clean
+a prose-only plan, a plan that completes nothing, a cited file that did not change, a tampered library, a clean
 library, a missing tool file, the empty-library comparison, the four
 `compare_tracks` outcomes, and the protection of `evaluation/` and `arm/tracks.py`.

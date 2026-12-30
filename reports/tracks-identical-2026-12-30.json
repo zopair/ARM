@@ -4,6 +4,7 @@
     "planning": "planning-a",
     "memory": "memory-a"
   },
+  "architecture_from": "evaluation/planning/scenario-a.json",
   "plan": "fixtures/tracks/plans/plan-good.json",
   "library": "fixtures/tracks/library",
   "baseline": "/tmp/track-base",
@@ -205,6 +206,40 @@
             "T-3"
           ],
           "invalidated": [],
+          "tampered": []
+        },
+        "counts": {
+          "tasks": 3,
+          "reused": 0,
+          "built": 3
+        }
+      },
+      "variance": 0.0
+    },
+    "candidate": {
+      "runs": [
+        0.0,
+        0.0
+      ],
+      "result": {
+        "metrics": {
+          "reuse_rate": 0.0,
+          "evidence_integrity": 1.0
+        },
+        "total": 0.0,
+        "evidence": {
+          "reused": [],
+          "built": [
+            "T-1",
+            "T-2",
+            "T-3"
+          ],
+          "invalidated": [
+            {
+              "task": "T-1",
+              "reason": "no recorded digest"
+            }
+          ],
           "tampered": []
         },
         "counts": {

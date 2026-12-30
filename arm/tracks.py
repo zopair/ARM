@@ -148,10 +148,10 @@ def planning_score(architecture: dict, rules: dict, plan: dict,
         "cancellation": cancellation,
         "execution": execution,
     }
-    # A plan that claims completions it cannot evidence is worse than one that
-    # claims nothing: the total is capped by what it actually executed.
-    total = round(sum(metrics.values()) / len(metrics) * (1.0 if not completed else execution),
-                  4)
+    # A plan is worth what it actually executed. Claiming completions it cannot
+    # evidence scores zero, and so does a plan that completes nothing at all: half
+    # marks for a plan that changed no file would be a number about its prose.
+    total = round(sum(metrics.values()) / len(metrics) * execution, 4)
     return {
         "metrics": metrics,
         "total": total,

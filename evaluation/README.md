@@ -23,7 +23,7 @@ is the candidate's own. Four metrics, each in [0, 1], then a total.
 
 `total` is the mean of the four, multiplied by `execution`. That factor is the
 anti-prose rule: a plan that marks tasks complete without evidence scores zero,
-however good its text looks.
+however good its text looks, and a plan that completes nothing scores zero too.
 
 A cancelled task with no reason is recorded in the evidence
 (`cancels_without_reason`) and does not count as correct.

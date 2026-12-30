@@ -67,6 +67,19 @@ jobs:
           else
             echo "No evaluation report was produced; inspect the source-evolution step above."
           fi
+      - name: Score the trial cycle on the two measurement tracks
+        if: always()
+        run: |
+          if [ ! -d "$RUNNER_TEMP/arm-candidate" ]; then
+            echo "No candidate tree was produced, so there is nothing to score."
+            exit 0
+          fi
+          PYTHONPATH=. python evaluation/run_tracks.py \
+            --baseline . \
+            --candidate "$RUNNER_TEMP/arm-candidate" \
+            --architecture-from . \
+            --out "reports/tracks-trial-${GITHUB_RUN_ID}.json" || true
+          cat "reports/tracks-trial-${GITHUB_RUN_ID}.json" 2>/dev/null || true
       - name: Keep the candidate and its report as artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -75,5 +88,6 @@ jobs:
           if-no-files-found: warn
           path: |
             reports/self-improvement-ci-*.json
+            reports/tracks-trial-*.json
             ${{ runner.temp }}/arm-candidate/**
           retention-days: 14

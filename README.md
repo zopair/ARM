@@ -266,9 +266,13 @@ Not in the registry, with the reason:
 
 ### The rotation
 
-Each call is a request for room: the provider with the lowest used / capacity ratio for the current window wins, equal ratios go to the stronger model, a provider that has reached its limit or answered 429 stays out until its window resets, and a provider that refused the key stays out for the rest of the run. An uncounted provider is used only when no counted one is left. The choice is deterministic, so the same log always produces the same sequence.
+Each call is a request for room: the provider with the lowest used / capacity ratio for the current window wins, equal ratios go to the stronger model, a provider that has reached its limit stays out until its window resets, and a provider that refused the key stays out for the rest of the run. An uncounted provider is used only when no counted one is left. The choice is deterministic, so the same log always produces the same sequence.
 
-Every switch is written down. A provider that answered 429 is recorded as `provider_exhausted` with the time it comes back; every successful call is a `provider_use` record with the provider, the model, the ratio it was chosen on and the reason, plus the providers dropped on the way in a `switches` list on the next entry. The counters live in the attempt log, so the next task reads them from there and a report can be reproduced from the log alone.
+Counting is by budget, not by entry. groq and groq-qwen are two models behind one Groq key and one published allowance, so both entries carry `budget: "groq"` and together spend 100 requests a day, not 100 each.
+
+A 429 is two different things, and the rotation tells them apart. A short `Retry-After` is a burst: the provider is set aside for that wait (`provider_cooldown`, capped at five minutes) and comes back in the same run. An explicit limit message ("requests per day", "quota", "credit"), or a reset header with no short retry, is the window's allowance spent: `provider_exhausted` until the reset. A 429 that says neither is read as the window being spent, because nothing in it says when the provider comes back.
+
+Every switch is written down. A provider whose 429 was a burst is recorded as `provider_cooldown` with the seconds and the time it comes back, one whose allowance is spent as `provider_exhausted` with the reset time; every successful call is a `provider_use` record with the provider, its budget, the model, the ratio it was chosen on and the reason, plus the providers dropped on the way in a `switches` list on the next entry. The counters live in the attempt log, so the next task reads them from there and a report can be reproduced from the log alone.
 
 ```bash
 grep provider_use logs/003-*/attempts.jsonl
@@ -286,7 +290,9 @@ def my_vendor(spec, *, prompt, model, key, timeout=60, transport=None) -> Comple
 
 It builds the endpoint from `spec["endpoint"]` and `model`, sets the auth header from `spec["auth"]`, sends one request through `transport` (a callable `(url, headers, payload, timeout) -> (status, body)`; `urllib_transport` is the default and the tests pass a fake), and returns a `Completion` with the text and the token counts when the provider reports them. It does no retrying and makes no judgement about the answer; `toolcode.parse_answer` does that.
 
-Failures are typed, so the rotation can tell them apart without reading prose: `QuotaExhausted` (429 or an explicit limit message), `AuthFailed` (401/403 or a key the provider rejects), `RequestTimeout`, `BadResponse` (unreadable body, no text, or a truncated answer), and `ProviderError_` for anything else. A new provider is a new entry in `registry.py` plus a fixture of its response body under `tests/fixtures/providers/`; the tests need no network and no key.
+Failures are typed, so the rotation can tell them apart without reading prose: `RateLimited` (a 429 with a short retry: a cooldown, not a spent window), `QuotaExhausted` (an explicit limit message, a reset header with no short retry, or a 429 that says nothing), `AuthFailed` (401/403 or a key the provider rejects), `RequestTimeout`, `BadResponse` (unreadable body, no text, or a truncated answer), `ProviderConfiguration` (an endpoint template whose placeholder has no value in the provider's config or the environment), and `ProviderError_` for anything else.
+
+An endpoint is a template. `{model}` comes from the call; every other placeholder is filled from the entry's own config or from an environment variable of the same name, which is how Cloudflare's `{CLOUDFLARE_ACCOUNT_ID}` resolves. A placeholder with nothing to fill it is a `ProviderConfiguration`, so the rotation drops that provider and the run carries on with the next one instead of dying on a `KeyError`. A new provider is a new entry in `registry.py` plus a fixture of its response body under `tests/fixtures/providers/`; the tests need no network and no key.
 
 ## Run the example
 

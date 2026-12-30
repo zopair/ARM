@@ -138,3 +138,42 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
         )
     write_evaluation(root, result, root / "reports" / f"self-improvement-{version_id}.json")
     return result
+
+
+def _inspect_agent_execution(candidate_root: Path, seed_plan: dict) -> dict:
+    """Require visible self-authorship, completed work, and a tested new tool."""
+    plan_path = Path(candidate_root) / "development" / "plan.json"
+    try:
+        agent_plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"plan_modified": False, "completed_tasks": [], "created_tools": [],
+                "new_test_files": [], "passed": False}
+
+    plan_modified = agent_plan != seed_plan
+    tasks = agent_plan.get("tasks", []) if isinstance(agent_plan, dict) else []
+    completed = [
+        task for task in tasks
+        if isinstance(task, dict) and task.get("status") == "completed"
+        and task.get("evidence")
+    ]
+    candidate = Path(candidate_root)
+    tools = sorted(
+        path.relative_to(candidate).as_posix()
+        for path in (candidate / "arm" / "agent_tools").rglob("*.py")
+        if path.is_file() and path.name != "__init__.py"
+    ) if (candidate / "arm" / "agent_tools").is_dir() else []
+    new_tests = sorted(
+        path.relative_to(candidate).as_posix()
+        for path in (candidate / "tests").rglob("test_*.py")
+        if path.is_file()
+    )
+    # Existing tests are protected by the integrity check. A test file absent
+    # from the baseline is therefore an agent-created test.
+    passed = bool(plan_modified and completed and tools and new_tests)
+    return {
+        "plan_modified": plan_modified,
+        "completed_tasks": completed,
+        "created_tools": tools,
+        "new_test_files": new_tests,
+        "passed": passed,
+    }

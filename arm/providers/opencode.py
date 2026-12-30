@@ -18,10 +18,11 @@ exactly one file, ``tool.py``. ARM reads it, and the same validation as the
 gemini provider applies: the source must parse with ``ast`` and define a
 top-level ``run(text, params)``. Anything else is a failed build.
 
-The environment is passed through unchanged, so a key the caller exported (for
-example ``GEMINI_API_KEY`` with a Google model selected in OpenCode's own
-configuration) reaches OpenCode the way its own docs describe. No key is written
-by ARM into the directory, a log line or a report.
+The environment is minimal, not the operator's: OpenCode gets ``PATH``, ``HOME``
+(so it finds its own configuration and credentials), a locale, ``TMPDIR`` and a
+dumb terminal, and nothing else. A key exported in the caller's shell is not
+passed through unless its name is listed in ``ARM_OPENCODE_PASSTHROUGH_ENV``.
+No key is written by ARM into the directory, a log line or a report.
 """
 
 from __future__ import annotations
@@ -42,6 +43,8 @@ DEFAULT_STRONG_MODEL = "opencode/big-pickle"
 DEFAULT_MAX_CALLS = 6
 DEFAULT_TIMEOUT = 240
 TOOL_FILE = "tool.py"
+#: Opt-in: names of extra environment variables OpenCode may see, comma separated.
+PASSTHROUGH_ENV = "ARM_OPENCODE_PASSTHROUGH_ENV"
 
 #: what OpenCode may do inside the throwaway directory, and nothing else
 CONFIG = {
@@ -53,6 +56,32 @@ CONFIG = {
         "edit": "allow",
     },
 }
+
+
+def workspace_env(home=None) -> dict:
+    """The environment OpenCode runs in: what it needs, and no secret by accident.
+
+    A coding agent that can write files does not need the operator's whole
+    environment. ``HOME`` is kept so OpenCode finds its own configuration and
+    stored credentials; anything else must be named in
+    ``ARM_OPENCODE_PASSTHROUGH_ENV`` to be passed on.
+    """
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
+        "TMPDIR": os.environ.get("TMPDIR", "/tmp"),
+        "TERM": "dumb",
+        "NO_COLOR": "1",
+    }
+    chosen = home or os.environ.get("HOME")
+    if chosen:
+        env["HOME"] = chosen
+    for name in (os.environ.get(PASSTHROUGH_ENV) or "").split(","):
+        name = name.strip()
+        if name and name in os.environ:
+            env[name] = os.environ[name]
+    return env
 
 
 def _env_int(name: str, default: int) -> int:
@@ -143,8 +172,8 @@ def run_opencode(*, binary, model, prompt, timeout):
                    "--format", "json", "-m", model, prompt]
         started = time.monotonic()
         try:
-            completed = subprocess.run(command, cwd=str(workdir), capture_output=True,
-                                       text=True, timeout=timeout)
+            completed = subprocess.run(command, cwd=str(workdir), env=workspace_env(),
+                                       capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired as exc:
             raise ProviderError(f"opencode did not finish within {timeout}s") from exc
         except OSError as exc:
@@ -180,8 +209,8 @@ def run_opencode_workspace(*, binary, model, prompt, timeout, workspace):
                    "--format", "json", "-m", model, prompt]
         started = time.monotonic()
         try:
-            completed = subprocess.run(command, cwd=str(root), capture_output=True,
-                                       text=True, timeout=timeout)
+            completed = subprocess.run(command, cwd=str(root), env=workspace_env(),
+                                       capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired as exc:
             raise ProviderError(f"opencode did not finish within {timeout}s") from exc
         except OSError as exc:

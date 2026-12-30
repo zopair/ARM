@@ -1,4 +1,13 @@
-"""Offline, acceptance-based benchmark for ARM's task execution quality."""
+"""Offline, acceptance-based benchmark for ARM's task execution quality.
+
+Scope, stated plainly: this benchmark runs only the dry-run seed tasks in
+``tasks/`` (two of them) on a copy of the tree, three times, and reports the
+worst run of each number. It measures that the harness still accepts the seed
+tasks, that their outputs are still byte-exact, how often a tool is reused, how
+many model calls were made and how long it took, plus a static architecture
+penalty. It cannot measure general task capability, the ten trial tasks (they
+need a model provider), or real-world robustness, and it does not claim to.
+"""
 from __future__ import annotations
 
 import json
@@ -75,11 +84,19 @@ print(json.dumps(results))
             records = [json.loads(line) for line in records_path.read_text(encoding="utf-8").splitlines()
                        if line.strip()]
         passed = sum(item.get("status") == "done" for item in results)
+        # An exact match is its own signal, taken from the task result the
+        # harness produced (byte-for-byte acceptance), never inferred from the
+        # pass count: a task can be done without being exact, and the benchmark
+        # has to show that difference instead of reporting one number twice.
+        exact = sum(1 for item in results
+                    if (item.get("meta") or {}).get("exact_match") is True
+                    or item.get("exact_match") is True)
         total = len(results)
         reused = sum(item.get("source") == "library" for item in results)
         built = sum(item.get("source") == "built" for item in results)
-        return {"tasks_total": total, "tasks_passed": passed, "exact_matches": passed,
+        return {"tasks_total": total, "tasks_passed": passed, "exact_matches": exact,
                 "success_rate": round(passed / total, 4) if total else 0.0,
+                "exact_match_rate": round(exact / total, 4) if total else 0.0,
                 "reuse_rate": round(reused / total, 4) if total else 0.0,
                 "reused_tasks": reused, "built_tasks": built,
                 "model_calls": sum(int(item.get("model_calls") or 0) for item in records
@@ -102,6 +119,7 @@ def run_benchmark(root, task_runner=None, repetitions: int = 3) -> dict:
         "tasks_passed": min(item["tasks_passed"] for item in trials),
         "exact_matches": min(item["exact_matches"] for item in trials),
         "success_rate": min(item["success_rate"] for item in trials),
+        "exact_match_rate": min(item["exact_match_rate"] for item in trials),
         "reuse_rate": min(item["reuse_rate"] for item in trials),
         "reused_tasks": min(item["reused_tasks"] for item in trials),
         "built_tasks": max(item["built_tasks"] for item in trials),
@@ -110,6 +128,17 @@ def run_benchmark(root, task_runner=None, repetitions: int = 3) -> dict:
         "architecture_penalty": _architecture_penalty(architecture),
         "architecture_findings": architecture["summary"]["findings"],
         "trial_durations_ms": [item["duration_ms"] for item in trials],
+        "scope": {
+            "task_files": sorted(path.name for path in (source / "tasks").glob("*.task.json")),
+            "statement": ("dry-run seed tasks only: regression safety, byte-exact acceptance, "
+                          "tool reuse, model calls and suite time. Not a measure of general "
+                          "task capability."),
+            "cannot_measure": [
+                "general task capability outside the two seed tasks",
+                "the ten trial tasks under tasks/trials (they need a model provider)",
+                "real-world robustness, latency against a live model, or output quality",
+            ],
+        },
     }
 
 

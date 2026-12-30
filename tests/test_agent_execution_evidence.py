@@ -16,12 +16,19 @@ class AgentExecutionEvidenceTests(unittest.TestCase):
             (baseline / "tests" / "test_existing.py").write_text("import unittest\n")
             (candidate / "tests").mkdir(parents=True)
             (candidate / "tests" / "test_existing.py").write_text("import unittest\n")
-            (candidate / "tests" / "test_agent_tool.py").write_text("import unittest\n")
+            (candidate / "tests" / "test_agent_tool.py").write_text(
+                "import unittest\n"
+                "from arm.agent_tools import inspector\n\n"
+                "class InspectorTests(unittest.TestCase):\n"
+                "    def test_run_returns_true(self):\n"
+                "        self.assertTrue(inspector.run())\n")
             (candidate / "arm" / "agent_tools").mkdir(parents=True)
-            (candidate / "arm" / "agent_tools" / "inspector.py").write_text("def run(): return True\n")
+            (candidate / "arm" / "agent_tools" / "inspector.py").write_text(
+                "def run():\n    return True\n")
             seed = {"tasks": [{"id": "T-1", "status": "pending"}]}
             plan = {"tasks": [{"id": "T-1", "status": "completed",
-                               "evidence": "test_agent_tool.py passed"}]}
+                               "evidence": ["arm/agent_tools/inspector.py",
+                                            "tests/test_agent_tool.py ran and passed"]}]}
             plan_path = candidate / "development" / "plan.json"
             plan_path.parent.mkdir(parents=True)
             plan_path.write_text(json.dumps(plan), encoding="utf-8")

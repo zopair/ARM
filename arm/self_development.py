@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import json
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 from arm.architecture import inspect_architecture
@@ -20,7 +23,9 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
         "backlog with dependencies and verifiable acceptance criteria. Revise and expand it",
         "as evidence requires; execute the highest-value safe tasks autonomously.",
         "You may create any helper tools, analyzers, scripts, modules, or test utilities",
-        "needed to execute your plan. Add regression tests for every new behavior.",
+        "needed to execute your plan. Deliver a measurable multi-file change: source under",
+        "arm/ and the test that exercises it under tests/, each one verifiable by running it.",
+        "Add regression tests for every new behavior.",
         "never edit or delete existing tests or the evaluation/gate implementation.",
         "",
         "Hard constraints:",
@@ -66,6 +71,64 @@ PROTECTED_FILES = {
     "requirements-dev.txt",
 }
 
+#: Secret shapes that must never reach an archived candidate. The matched text is
+#: never returned: a finding names the file, the line and the kind of secret only.
+SECRET_PATTERNS = (
+    ("aws_access_key_id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("github_token", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b")),
+    ("github_fine_grained_token", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b")),
+    ("google_api_key", re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b")),
+    ("slack_token", re.compile(r"\bxox[abprs]-[0-9A-Za-z\-]{10,}\b")),
+    ("openai_style_key", re.compile(r"\bsk-[A-Za-z0-9]{20,}\b")),
+    ("private_key_block", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+)
+_ASSIGNED_SECRET = re.compile(
+    r"(?i)\b(?:api[_-]?key|secret|token|password|passwd)\b\s*[:=]\s*[\"'][^\"']{12,}[\"']")
+_PLACEHOLDER = re.compile(
+    r"(?i)(example|placeholder|dummy|sample|redacted|xxxx|\*{3,}|<[a-z_]+>)")
+SCAN_SKIP_DIRS = {".git", ".arm", "__pycache__", "reports", "runs", "logs"}
+BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".pdf", ".zip", ".gz", ".whl", ".ico"}
+
+
+def _changed_files(baseline_root, candidate_root):
+    """Text files the candidate added or changed, relative to the baseline."""
+    baseline = Path(baseline_root).resolve()
+    candidate = Path(candidate_root).resolve()
+    for path in sorted(candidate.rglob("*")):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(candidate)
+        if any(part in SCAN_SKIP_DIRS for part in relative.parts):
+            continue
+        if path.suffix.lower() in BINARY_SUFFIXES:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        original = baseline / relative
+        if original.is_file():
+            try:
+                if original.read_text(encoding="utf-8") == text:
+                    continue
+            except (UnicodeDecodeError, OSError):
+                pass
+        yield relative.as_posix(), text
+
+
+def scan_candidate_for_secrets(baseline_root, candidate_root) -> list[dict]:
+    """Find secret-shaped strings in what the candidate added or changed."""
+    findings = []
+    for relative, text in _changed_files(baseline_root, candidate_root):
+        for number, line in enumerate(text.splitlines(), start=1):
+            for kind, pattern in SECRET_PATTERNS:
+                if pattern.search(line):
+                    findings.append({"path": relative, "line": number, "kind": kind})
+            if _ASSIGNED_SECRET.search(line) and not _PLACEHOLDER.search(line):
+                findings.append({"path": relative, "line": number,
+                                 "kind": "assigned_secret_value"})
+    return findings
+
 
 def validate_candidate_integrity(source_root, candidate_root) -> list[str]:
     """Reject edits to the evaluator, safety gates, CI, or pre-existing tests."""
@@ -107,6 +170,7 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
         raise RuntimeError(f"provider {provider.name} cannot evolve ARM source")
     proposal = provider.evolve_architecture(candidate, prompt)
     integrity_violations = validate_candidate_integrity(baseline_root, candidate)
+    secret_findings = scan_candidate_for_secrets(baseline_root, candidate)
     agent_execution = _inspect_agent_execution(candidate, baseline_root, seed_plan)
     regression = {
         "baseline": run_regression(baseline_root, timeout=timeout),
@@ -115,7 +179,7 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
     regression["comparison"] = compare_candidate(regression["baseline"], regression["candidate"])
     candidate_benchmark = run_benchmark(candidate)
     benchmark_comparison = compare_benchmarks(baseline_benchmark, candidate_benchmark)
-    accepted = (not integrity_violations and agent_execution["passed"]
+    accepted = (not integrity_violations and not secret_findings and agent_execution["passed"]
                 and regression["comparison"]["accepted"] and benchmark_comparison["accepted"])
     result = {
         "baseline_architecture": baseline_architecture,
@@ -133,14 +197,20 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
                                 for path in (candidate / "arm").rglob("*.py")
                                 if "agent_tools" in path.parts and path.is_file()),
         "integrity": {"passed": not integrity_violations, "violations": integrity_violations},
+        "secret_scan": {"passed": not secret_findings, "findings": secret_findings},
+        "fingerprints": {"baseline": tree_fingerprint(baseline_root),
+                          "candidate": tree_fingerprint(candidate)},
         "accepted": accepted,
     }
     if accepted:
         result["archive"] = promote_candidate(root, candidate, version_id)
+        result["fingerprints"]["archive"] = tree_fingerprint(result["archive"]["version_path"])
     else:
         result["rejection_reasons"] = (
             (["protected_file_modified"] if integrity_violations else [])
+            + (["secret_in_candidate"] if secret_findings else [])
             + ([] if agent_execution["passed"] else ["autonomous_plan_tool_and_test_execution_not_proven"])
+            + agent_execution.get("failures", [])
             + regression["comparison"]["reasons"] + benchmark_comparison["reasons"]
         )
     write_evaluation(root, result, root / "reports" / f"self-improvement-{version_id}.json")
@@ -148,13 +218,20 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
 
 
 def _inspect_agent_execution(candidate_root: Path, baseline_root: Path, seed_plan: dict) -> dict:
-    """Require visible self-authorship, completed work, and a tested new tool."""
-    plan_path = Path(candidate_root) / "development" / "plan.json"
+    """Require visible self-authorship, completed work, and a tested new tool.
+
+    Existence is not evidence: a new test file only counts when it imports the
+    tool the agent created, asserts something, and passes when it is actually
+    run. A completed task only counts when its evidence names that tool.
+    """
+    candidate = Path(candidate_root)
+    plan_path = candidate / "development" / "plan.json"
     try:
         agent_plan = json.loads(plan_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {"plan_modified": False, "completed_tasks": [], "created_tools": [],
-                "new_test_files": [], "passed": False}
+                "new_test_files": [], "tests": [], "passed": False,
+                "failures": ["no readable self-authored development/plan.json"]}
 
     plan_modified = agent_plan != seed_plan
     tasks = agent_plan.get("tasks", []) if isinstance(agent_plan, dict) else []
@@ -163,7 +240,6 @@ def _inspect_agent_execution(candidate_root: Path, baseline_root: Path, seed_pla
         if isinstance(task, dict) and task.get("status") == "completed"
         and task.get("evidence")
     ]
-    candidate = Path(candidate_root)
     tools = sorted(
         path.relative_to(candidate).as_posix()
         for path in (candidate / "arm" / "agent_tools").rglob("*.py")
@@ -184,11 +260,88 @@ def _inspect_agent_execution(candidate_root: Path, baseline_root: Path, seed_pla
     )
     # Existing tests are protected by the integrity check. A test file absent
     # from the baseline is therefore an agent-created test.
-    passed = bool(plan_modified and completed and tools and new_tests)
+    tool_names = {Path(tool).stem for tool in tools}
+    evidence_text = json.dumps([task.get("evidence") for task in completed], ensure_ascii=False)
+    tasks_citing_tool = [task.get("id") for task in completed
+                         if any(name in evidence_text for name in tool_names)]
+    exercised = [_exercises_created_tool(candidate, test, tool_names) for test in new_tests]
+
+    failures = []
+    if not plan_modified:
+        failures.append("development plan unchanged from the seed backlog")
+    if not tools:
+        failures.append("no tool created under arm/agent_tools/")
+    if not completed:
+        failures.append("no task recorded as completed with evidence")
+    elif not tasks_citing_tool:
+        failures.append("no completed task cites the created tool as evidence")
+    if not new_tests:
+        failures.append("no new test file added")
+    elif not any(item["passed"] for item in exercised):
+        failures.append("no new test file imports, exercises and passes against the created tool")
+    failing_tests = [item["test"] for item in exercised if not item["execution"]["passed"]]
+    if failing_tests:
+        failures.append("agent-created tests that do not pass: " + ", ".join(failing_tests))
+    passed = not failures
     return {
         "plan_modified": plan_modified,
         "completed_tasks": completed,
+        "tasks_citing_created_tool": tasks_citing_tool,
         "created_tools": tools,
         "new_test_files": new_tests,
+        "tests": exercised,
         "passed": passed,
+        "failures": failures,
     }
+
+
+def _run_agent_test(candidate_root, relative, timeout=120) -> dict:
+    """Run one agent-created test module in the candidate and report the real result."""
+    module = relative[:-3].replace("/", ".")
+    try:
+        completed = subprocess.run([sys.executable, "-m", "unittest", module],
+                                   cwd=str(candidate_root), capture_output=True, text=True,
+                                   timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"module": module, "passed": False, "returncode": None,
+                "tests_run": 0, "reason": f"could not run: {exc}"}
+    output = (completed.stdout or "") + (completed.stderr or "")
+    match = re.search(r"Ran (\d+) test", output)
+    count = int(match.group(1)) if match else 0
+    return {"module": module, "passed": completed.returncode == 0 and count > 0,
+            "returncode": completed.returncode, "tests_run": count, "output": output[-2000:]}
+
+
+def _exercises_created_tool(candidate_root, test_relative, tool_names) -> dict:
+    """Does this new test import a created tool, assert on it, and pass when run?"""
+    path = Path(candidate_root) / test_relative
+    source = path.read_text(encoding="utf-8", errors="replace")
+    imports_agent_tools = bool(re.search(
+        r"(?m)^\s*(?:from\s+[\w.]*agent_tools[\w.]*\s+import|import\s+[\w.]*agent_tools)", source))
+    names = sorted(name for name in tool_names if name in source)
+    asserts = bool(re.search(r"\bassert\w*\b", source))
+    execution = _run_agent_test(candidate_root, test_relative)
+    return {"test": test_relative, "imports_created_tool": imports_agent_tools,
+            "tool_names_referenced": names, "has_assertions": asserts,
+            "execution": execution,
+            "passed": imports_agent_tools and bool(names) and asserts and execution["passed"]}
+
+
+def tree_fingerprint(root) -> dict:
+    """A stable fingerprint of a source tree: file count and a digest of its content."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    files = 0
+    for path in sorted(Path(root).rglob("*")):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(root)
+        if any(part in {".git", "__pycache__"} for part in relative.parts):
+            continue
+        if path.suffix == ".pyc":
+            continue
+        digest.update(relative.as_posix().encode("utf-8") + b"\0")
+        digest.update(path.read_bytes())
+        files += 1
+    return {"files": files, "sha256": digest.hexdigest()}

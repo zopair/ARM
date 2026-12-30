@@ -1,4 +1,4 @@
-"""Command line entry point: python -m arm <run|run-all|library|search|sources>."""
+"""Command line entry point: python -m arm <run|run-all|library|search|sources|report>."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from arm.library import Library
+from arm.report import write_report
 from arm.runner import DEFAULT_ROOT, TaskFailed, run_all, run_task
 from arm.sources import SourceSearch, terms
 from arm.task import TaskSpecError
@@ -73,6 +74,9 @@ def main(argv=None) -> int:
 
     sub.add_parser("sources", help="what each free source is and what its limits are")
 
+    report_parser = sub.add_parser("report", help="print and write one table over every task from the attempt log")
+    report_parser.add_argument("--out", default=None, help="where to write the table (default reports/attempts.md)")
+
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
 
@@ -90,6 +94,12 @@ def main(argv=None) -> int:
         for result in results:
             _print_result(result)
         return 0 if all(item.get("status") == "done" for item in results) else 1
+
+    if args.command == "report":
+        text, path = write_report(root, args.out)
+        print(text, end="")
+        print(f"written: {path}")
+        return 0
 
     if args.command == "search":
         need = {"capability": args.query, "keywords": terms({"capability": args.query}, 5)}

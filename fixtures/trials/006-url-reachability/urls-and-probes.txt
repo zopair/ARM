@@ -1,0 +1,23 @@
+# Requested by the client, pasted from their own site list, one per line.
+Salam-Garments.Example
+https://salam-garments.example/
+https://NilePack.example/prices?utm_source=whatsapp
+https://nilepack.example/prices
+http://delta-chem.example/catalog
+https://horizon-parts.example/contact#form
+https://old-petra.example
+https://iff.example/about
+https://IFF.example/about/
+https://salam-garments.example/products
+
+--- probes ---
+Salam-Garments.Example	301	https://www.salam-garments.example/
+https://salam-garments.example/	200	-
+https://NilePack.example/prices?utm_source=whatsapp	200	-
+https://nilepack.example/prices	200	-
+http://delta-chem.example/catalog	404	-
+https://horizon-parts.example/contact#form	error:timeout	-
+https://old-petra.example	error:dns	-
+https://iff.example/about	200	-
+https://IFF.example/about/	200	-
+https://salam-garments.example/products	503	-

@@ -22,6 +22,8 @@ arm/                    the harness
   library.py            manifest index: load, search, promote, record reuse
   sources.py            free source search: GitHub, PyPI, Hugging Face, with a status per source
   sandbox.py            isolated test runner
+  gates.py              ruff, bandit and the isolation gate, recorded per attempt
+  report.py             one table over every task, from the attempt log
   runner.py             plan -> lookup -> search -> build -> test -> log -> promote -> run
   cli.py                python -m arm
   providers/            model provider interface and the dry-run provider
@@ -30,8 +32,10 @@ library/
   manifest.json         the index ARM searches first
   tools/                promoted tools, one file each
 tasks/                  task files with acceptance criteria
+  trials/               ten trial tasks, kept out of the CI run
 fixtures/               known inputs and known expected outputs
 logs/                   attempts.jsonl, one line per attempt
+reports/                attempts.md, the table written by `python -m arm report`
 runs/                   task output, written at run time
 tests/                  the test suite
 ```
@@ -177,10 +181,11 @@ python -m arm run tasks/002-dedupe-visited-urls.task.json
 python -m arm library
 ```
 
-Or both tasks in order:
+Or both tasks in order, and then the report over every task:
 
 ```bash
 python -m arm run-all tasks
+python -m arm report
 ```
 
 The first task finds no tool in the empty library, finds nothing in free sources, builds `dedupe_lines`, tests it in isolation, promotes it and runs it. The second task is a different job with different inputs, and it uses the same tool with different parameters (`ignore_case: false`, `keep: "last"`) without building anything:
@@ -219,6 +224,47 @@ opens no socket. One live smoke test hits the real APIs; it is skipped unless
 ```bash
 ARM_LIVE_TESTS=1 python -m unittest tests.test_sources -v
 ```
+
+## Trial tasks
+
+`tasks/trials/` holds ten task files, each with its acceptance criteria and fixtures, written to fill the library once a real provider is wired in. They sit outside `tasks/` because the CI step runs every task directly under `tasks/`, and a task whose tool cannot be built yet would fail there. [docs/trial-tasks.md](docs/trial-tasks.md) lists the ten, the capability each one exercises and its acceptance criterion.
+
+## The attempt record
+
+Every run appends one `attempt` record to `logs/attempts.jsonl`, after its step records (`plan`, `library_lookup`, `source_search`, `build`, `test`, `promote`, `run`). One JSON object per line, append only, sorted keys, written even when the run fails.
+
+| Field | Meaning |
+| --- | --- |
+| `ts` | when the record was written, UTC |
+| `task` | the task id |
+| `step` | `attempt` |
+| `attempt` | 1 for the first run of that task, counting up on every later run |
+| `task_type` | the task file's `type`: `dedupe`, `extract`, `format`, `classify`, `compare`, `merge`, `normalise`, `generate`, `validate`, or `general` when the file names none |
+| `capability` | `need.capability`, the string the library was searched for |
+| `acceptance.criteria` | `acceptance.success`, the conditions the task set before it ran |
+| `acceptance.result` | `passed` when the tool's output matched `acceptance.expected` byte for byte, `failed` otherwise |
+| `tool.name`, `tool.source` | the tool that ran and whether it came from the `library` or was `built` |
+| `duration_ms` | wall-clock time of the whole run, in milliseconds |
+| `model_calls` | model calls the provider counted; the dry-run provider makes none, so this is 0 until a real provider is wired |
+| `gates.ruff`, `gates.bandit` | `passed`, `failed`, `not installed` or `not run` |
+| `gates.isolation` | the isolated test: `passed`, `failed` or `not run` |
+| `status` | `done` or `failed` |
+| `blocker` | what stopped the run, or `null` |
+| `cause` | the step the run stopped in, or `null` |
+| `remedy` | what the harness did about it, or `none` |
+
+The gates are recorded, not enforced: a failing gate is written down and the run continues. A gate that is not installed is recorded as `not installed`, because a gate that did not run is not a gate that passed. `ruff` runs with `--select E4,E7,E9,F` over the tool file and `bandit` with `-ll`, so the result does not move when either tool widens its default rule set. Install them with `pip install ruff bandit` to get real gate results; without them every attempt records `not installed`.
+
+## Report
+
+```bash
+python -m arm report
+python -m arm report --out reports/latest.md
+```
+
+It prints one table over every task in `tasks/` and `tasks/trials/`, and writes the same table to `reports/attempts.md`, so a number in a report can always be traced back to a line in `logs/attempts.jsonl`. The columns are Task, Type, Capability, Acceptance criterion, Acceptance result, Tool, Source, Duration (ms), Model calls, Gates, Attempts, Blocker, Cause and Remedy.
+
+A task with no attempt yet shows `not run yet` in every column the log would have filled. A log written before the attempt record existed still reports what its step records support, and says `not recorded` for the rest. A half-written last line is skipped rather than crashing the report.
 
 ## Not built in this version
 

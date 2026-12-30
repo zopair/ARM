@@ -12,11 +12,11 @@ from __future__ import annotations
 import json
 import time
 
-from arm import gates as gates_mod
+from arm.agent_tools import gate_memo
 from arm.library import LibraryError
 from arm.runner_routes import (BELOW, COMPLETE, MAX_ROUTE_CHANGES, ROUTE_PLANS,
                                RouteHandlers, TaskFailed, _gate_record, _sample,
-                               _write_candidate)
+                               _write_candidate, gates_mod)
 
 
 class _Run(RouteHandlers):
@@ -124,6 +124,9 @@ class _Run(RouteHandlers):
                   calls_used=getattr(self.provider, "calls", None),
                   call_trace=getattr(self.provider, "call_log", None))
         self._log("test", tool=build.name, source="built", **gates["test"].to_dict())
+        if gates["passed"]:
+            record = _gate_record(gates["gates"])
+            gate_memo.remember_path(path, {"ruff": record["ruff"], "bandit": record["bandit"]})
         self.state["build"], self.state["gates"] = build, gates
         self.record["tool"], self.record["source"] = build.name, "built"
         self.record["gates"] = _gate_record(gates["gates"])
@@ -137,9 +140,13 @@ class _Run(RouteHandlers):
         it was promoted, and a reuse is not a promotion. The test's own result is
         recorded as the isolation gate, and ruff and bandit are recorded as a
         view of the reused file (`gates.code_gates` never decides anything), so a
-        passed task never reports its gates as not run.
+        passed task never reports its gates as not run. Exact bytes that passed
+        both gates earlier in this process reuse the memoized result.
         """
-        code = gates_mod.code_gates(hit.path)
+        code = gate_memo.lookup_path(hit.path)
+        if code is None:
+            code = gates_mod.code_gates(hit.path)
+            gate_memo.remember_path(hit.path, code)
         self.record["gates"] = {
             "ruff": code["ruff"],
             "bandit": code["bandit"],

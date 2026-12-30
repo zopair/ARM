@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from arm.library import Library
 from arm.providers import DryRunProvider
-from arm.sources import SourceSearch
 
 
 def make_library(root):
@@ -21,7 +20,11 @@ def resolve_provider(provider):
 
 
 def search_sources(source_search, need):
-    return (source_search or SourceSearch()).search(need)
+    if not source_search:
+        from arm.sources import SourceSearch
+
+        source_search = SourceSearch()
+    return source_search.search(need)
 
 
 __all__ = ["make_library", "resolve_provider", "search_sources"]

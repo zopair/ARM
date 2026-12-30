@@ -134,7 +134,11 @@ def main(argv=None) -> int:
                                  help="re-hash every archived version against its record")
     versions_parser.add_argument("--restore", default=None, metavar="ID",
                                  help="copy an archived version into --to and prove it matches")
-    versions_parser.add_argument("--to", default=None, help="destination for --restore (must not exist)")
+    versions_parser.add_argument("--to", default=None, help="destination for --restore/--materialise (must not exist)")
+    versions_parser.add_argument("--pin", default=None, metavar="ID",
+                                 help="write an archived version as a tagged commit so a clean clone can retrieve it")
+    versions_parser.add_argument("--materialise", default=None, metavar="ID",
+                                 help="write a pinned version out of Git, without the local archive")
     versions_parser.add_argument("--json", action="store_true")
 
     improve_parser = sub.add_parser("self-improve", help="ask OpenCode to improve ARM in an isolated candidate")
@@ -223,6 +227,20 @@ def main(argv=None) -> int:
         return 0
     if args.command == "versions":
         from arm import versions as version_log
+        if args.pin:
+            result = version_log.pin(root, args.pin)
+            print(json.dumps(result, indent=2) if args.json else
+                  f"pinned {result['id']} at {result.get('tag')} ({result.get('commit', '')[:12]})")
+            return 0
+        if args.materialise:
+            if not args.to:
+                print("--materialise needs --to", file=sys.stderr)
+                return 2
+            result = version_log.materialise(root, args.materialise, args.to)
+            print(json.dumps(result, indent=2) if args.json else
+                  f"materialised {result['id']} to {result['path']}: {result['fingerprint']['files']} files "
+                  f"{result['fingerprint']['sha256'][:12]}")
+            return 0
         if args.restore:
             if not args.to:
                 print("--restore needs --to", file=sys.stderr)

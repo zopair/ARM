@@ -1,6 +1,7 @@
 """Controlled source-level self-development orchestration and prompt contract."""
 from __future__ import annotations
 
+import ast
 import json
 import re
 import subprocess
@@ -183,10 +184,34 @@ def scan_candidate_for_secrets(baseline_root, candidate_root) -> list[dict]:
     return findings
 
 
+def is_allowed_new_test(relative: str) -> bool:
+    """A development test a candidate may add: a new file under tests/."""
+    name = Path(relative).name
+    return (relative.startswith("tests/") and relative.count("/") == 1
+            and name.startswith("test_") and name.endswith(".py"))
+
+
 def validate_candidate_integrity(source_root, candidate_root) -> list[str]:
-    """Reject edits to the evaluator, safety gates, CI, or pre-existing tests."""
+    """Reject edits, deletions and additions inside the protected paths.
+
+    Deletions and modifications were caught by walking the source; an added file
+    was not, so a candidate could put a new module inside the reference tests, the
+    fixtures, the workflows or the seed tasks and have it counted. The only
+    addition allowed is a new development test under tests/.
+    """
     source, candidate = Path(source_root).resolve(), Path(candidate_root).resolve()
     violations = []
+    for path in candidate.rglob("*"):
+        if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
+            continue
+        relative = path.relative_to(candidate).as_posix()
+        if not is_protected_path(relative):
+            continue
+        if (source / relative).exists():
+            continue
+        if is_allowed_new_test(relative):
+            continue
+        violations.append(f"added protected file: {relative}")
     for path in source.rglob("*"):
         if not path.is_file():
             continue
@@ -346,10 +371,16 @@ def _inspect_agent_execution(candidate_root: Path, baseline_root: Path, seed_pla
         if isinstance(task, dict) and task.get("status") == "completed"
         and task.get("evidence")
     ]
+    baseline_tools = {
+        path.relative_to(Path(baseline_root)).as_posix()
+        for path in (Path(baseline_root) / "arm" / "agent_tools").rglob("*.py")
+        if path.is_file()
+    } if (Path(baseline_root) / "arm" / "agent_tools").is_dir() else set()
     tools = sorted(
         path.relative_to(candidate).as_posix()
         for path in (candidate / "arm" / "agent_tools").rglob("*.py")
         if path.is_file() and path.name != "__init__.py"
+        and path.relative_to(candidate).as_posix() not in baseline_tools
     ) if (candidate / "arm" / "agent_tools").is_dir() else []
     baseline_tests = {
         path.relative_to(Path(baseline_root)).as_posix()
@@ -367,10 +398,11 @@ def _inspect_agent_execution(candidate_root: Path, baseline_root: Path, seed_pla
     # Existing tests are protected by the integrity check. A test file absent
     # from the baseline is therefore an agent-created test.
     tool_names = {Path(tool).stem for tool in tools}
+    tool_functions = {Path(tool).stem: _tool_functions(candidate / tool) for tool in tools}
     evidence_text = json.dumps([task.get("evidence") for task in completed], ensure_ascii=False)
     tasks_citing_tool = [task.get("id") for task in completed
                          if any(name in evidence_text for name in tool_names)]
-    exercised = [_exercises_created_tool(candidate, test, tool_names) for test in new_tests]
+    exercised = [_exercises_created_tool(candidate, test, tool_functions) for test in new_tests]
 
     failures = []
     if not plan_modified:
@@ -418,19 +450,79 @@ def _run_agent_test(candidate_root, relative, timeout=120) -> dict:
             "returncode": completed.returncode, "tests_run": count, "output": output[-2000:]}
 
 
-def _exercises_created_tool(candidate_root, test_relative, tool_names) -> dict:
-    """Does this new test import a created tool, assert on it, and pass when run?"""
+def _tool_functions(path) -> list[str]:
+    """The top-level functions a tool module defines."""
+    try:
+        tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return []
+    return sorted(node.name for node in tree.body
+                  if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)))
+
+
+def _imported_tool_modules(tree: ast.AST) -> set[str]:
+    """The agent_tools module names a test imports, by their last component."""
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and "agent_tools" in node.module:
+            last = node.module.split(".")[-1]
+            if last != "agent_tools":
+                found.add(last)
+            else:
+                # `from arm.agent_tools import slugify` names the module in the alias
+                found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if "agent_tools" in alias.name:
+                    found.add(alias.name.split(".")[-1])
+    return found
+
+
+def _called_names(tree: ast.AST) -> set[str]:
+    called = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name):
+                called.add(node.func.id)
+            elif isinstance(node.func, ast.Attribute):
+                called.add(node.func.attr)
+    return called
+
+
+def _exercises_created_tool(candidate_root, test_relative, tool_functions) -> dict:
+    """Does this new test import a created tool, call one of its functions, assert, and pass?
+
+    Importing a module and asserting something is not enough: a test that imports
+    the tool and never calls it proves nothing about the tool. The check reads the
+    test's syntax tree for an import of the tool, a call to a function the tool
+    defines, and an assertion, then runs the test for real.
+    """
     path = Path(candidate_root) / test_relative
     source = path.read_text(encoding="utf-8", errors="replace")
-    imports_agent_tools = bool(re.search(
-        r"(?m)^\s*(?:from\s+[\w.]*agent_tools[\w.]*\s+import|import\s+[\w.]*agent_tools)", source))
-    names = sorted(name for name in tool_names if name in source)
-    asserts = bool(re.search(r"\bassert\w*\b", source))
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as exc:
+        return {"test": test_relative, "imports_created_tool": False,
+                "tool_names_referenced": [], "calls_tool_function": False,
+                "has_assertions": False, "execution": {"passed": False, "tests_run": 0},
+                "passed": False, "reason": f"test does not parse: {exc}"}
+    imported = _imported_tool_modules(tree)
+    called = _called_names(tree)
+    matched, called_functions = [], []
+    for module, functions in tool_functions.items():
+        if module not in imported:
+            continue
+        matched.append(module)
+        called_functions.extend(name for name in functions if name in called)
+    asserts = any(isinstance(node, ast.Assert) for node in ast.walk(tree)) or bool(
+        re.search(r"\bassert(Raises|Equal|True|False|In|Is|Not|AlmostEqual|Greater|Less)", source))
     execution = _run_agent_test(candidate_root, test_relative)
-    return {"test": test_relative, "imports_created_tool": imports_agent_tools,
-            "tool_names_referenced": names, "has_assertions": asserts,
-            "execution": execution,
-            "passed": imports_agent_tools and bool(names) and asserts and execution["passed"]}
+    return {"test": test_relative, "imports_created_tool": bool(imported),
+            "tool_names_referenced": sorted(matched),
+            "calls_tool_function": bool(called_functions),
+            "called_functions": sorted(set(called_functions)),
+            "has_assertions": asserts, "execution": execution,
+            "passed": bool(matched) and bool(called_functions) and asserts and execution["passed"]}
 
 
 def tree_fingerprint(root) -> dict:

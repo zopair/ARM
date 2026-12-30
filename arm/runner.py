@@ -175,6 +175,7 @@ class _Run:
             "output": str(output_path.relative_to(self.root)),
             "log": str(self.log.path.relative_to(self.root)),
             "meta": test.meta,
+            "exact_match": bool(test.passed and test.actual == self.expected_text),
             "missing": [],
             "routes": self.routes,
         }

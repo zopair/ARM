@@ -400,6 +400,22 @@ Evaluation runs the same unittest regression command against the current checkou
 **Current boundary:** ARM now has architecture inspection, deterministic diagnostic recommendations, isolated candidate workspaces, regression comparison, rejection, and version archives. The provider interface still builds task tools rather than proposing and applying multi-file changes to ARM's own source. Therefore autonomous architectural change generation and recursive self-improvement are not yet established. Candidate edits currently require an external development actor; the next stage is to connect a dedicated architecture-change proposal/apply interface and evaluate it through this candidate gate.
 
 
+## Autonomous planning and tool creation
+
+The source-evolution worker is not restricted to a developer-authored task or a fixed
+tool inventory. Each cycle starts with an evidence-derived seed backlog, then the
+agent is instructed to inspect the candidate, revise and expand its own plan, set
+priorities and dependencies, and create any local helper tools or source modules
+needed to execute that plan. Its self-authored plan is stored at
+`development/plan.json` inside the isolated candidate workspace. New reusable
+Python tools may be created under `arm/agent_tools/` and must include tests.
+
+The seed backlog is a starting point, not a ceiling. The agent may add, split,
+reprioritize, and sequence work as it discovers new requirements. Existing
+evaluation, regression, integrity, and promotion controls remain outside the
+candidate's authority. This preserves freedom to develop while keeping acceptance
+evidence independently checked.
+
 ## Measured improvement and source self-development
 
 ARM now has an offline acceptance benchmark and a source-evolution route. The benchmark repeatedly runs the repository's runnable seed tasks in clean temporary workspaces, using the deterministic dry-run provider and no network:

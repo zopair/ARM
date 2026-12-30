@@ -9,7 +9,7 @@ from pathlib import Path
 
 from arm.architecture import inspect_architecture, write_architecture_report
 from arm.benchmark import run_benchmark
-from arm.self_development import self_improve
+from arm.self_development import evaluate_evolution, prepare_evolution, self_improve
 from arm.evolution import create_candidate, evaluate_candidate, promote_candidate, write_evaluation
 from arm.library import Library
 from arm.providers import DryRunProvider, GeminiProvider, OpenCodeProvider
@@ -17,6 +17,14 @@ from arm.report import write_report
 from arm.runner import DEFAULT_ROOT, TaskFailed, run_all, run_task
 from arm.sources import SourceSearch, terms
 from arm.task import TaskSpecError
+
+
+#: sent to OpenCode when a later slice continues the session the previous one opened
+CONTINUE_PROMPT = (
+    "Continue the same task from where you stopped. Finish the remaining steps of the plan you "
+    "wrote (the new test file for the tool you created, and any task evidence still missing), "
+    "then end with the concise summary of changed files, rationale and remaining uncertainty."
+)
 
 
 def _print_result(result: dict) -> None:
@@ -120,6 +128,13 @@ def main(argv=None) -> int:
     improve_parser.add_argument("--timeout", type=int, default=180)
     improve_parser.add_argument("--from-version", default=None,
                                 help="evolve from a previously accepted .arm/versions/<id> archive")
+    improve_parser.add_argument("--stage", choices=("all", "prepare", "evolve", "evaluate"),
+                                default="all",
+                                help="run the whole cycle, or one resumable stage kept in --state")
+    improve_parser.add_argument("--state", default=None,
+                                help="path of the state file a staged cycle keeps between stages")
+    improve_parser.add_argument("--session", default=None,
+                                help="OpenCode session name, so a later --stage evolve continues it")
 
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
@@ -172,11 +187,53 @@ def main(argv=None) -> int:
         if args.provider != "opencode":
             print("self-improve requires --provider opencode", file=sys.stderr)
             return 2
+        baseline = (root / ".arm" / "versions" / args.from_version
+                    if args.from_version else root)
+        if args.stage != "all" and not args.state:
+            print("a staged cycle needs --state FILE", file=sys.stderr)
+            return 2
+        state = Path(args.state) if args.state else None
         try:
-            baseline = (root / ".arm" / "versions" / args.from_version
-                        if args.from_version else root)
-            result = self_improve(root, args.path, args.version, provider,
-                                  timeout=args.timeout, baseline_root=baseline)
+            if args.stage == "prepare":
+                prepared = prepare_evolution(root, args.path, baseline)
+                state.write_text(json.dumps(prepared, indent=2), encoding="utf-8")
+                print(f"candidate: {prepared['candidate']}")
+                print(f"prompt: {len(prepared['prompt'])} characters, kept in {state}")
+                print("next: --stage evolve")
+                return 0
+            if args.stage == "evolve":
+                prepared = json.loads(state.read_text(encoding="utf-8"))
+                session = prepared.get("session") or args.session
+                continuing = bool(prepared.get("proposals"))
+                prompt = CONTINUE_PROMPT if continuing else prepared["prompt"]
+                proposal = provider.evolve_architecture(prepared["candidate"], prompt,
+                                                        session=session)
+                prepared.setdefault("proposals", []).append(proposal)
+                prepared["session"] = proposal.get("session") or session
+                changed = sorted({name for item in prepared["proposals"]
+                                  for name in item.get("changed_files", [])})
+                prepared["proposal"] = {
+                    "model": proposal.get("model"), "changed_files": changed,
+                    "slices": len(prepared["proposals"]),
+                    "seconds": round(sum(item.get("seconds") or 0
+                                         for item in prepared["proposals"]), 1),
+                    "returncode": 0, "session": prepared["session"],
+                }
+                state.write_text(json.dumps(prepared, indent=2), encoding="utf-8")
+                print(f"slice {len(prepared['proposals'])}: changed files so far: "
+                      f"{', '.join(changed) or 'none'}")
+                print("next: --stage evolve to continue, or --stage evaluate when the work is done")
+                return 0
+            if args.stage == "evaluate":
+                prepared = json.loads(state.read_text(encoding="utf-8"))
+                if "proposal" not in prepared:
+                    print("no proposal in the state file; run --stage evolve first", file=sys.stderr)
+                    return 2
+                result = evaluate_evolution(prepared, args.version, prepared["proposal"],
+                                            timeout=args.timeout)
+            else:
+                result = self_improve(root, args.path, args.version, provider,
+                                      timeout=args.timeout, baseline_root=baseline)
         except Exception as exc:
             print(f"self-improvement stopped: {exc}", file=sys.stderr)
             return 1

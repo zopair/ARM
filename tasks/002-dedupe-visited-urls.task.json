@@ -1,5 +1,6 @@
 {
   "id": "002-dedupe-visited-urls",
+  "type": "dedupe",
   "command": "From the log of visited URLs, remove repeated URLs and keep the last visit of each one, treating the addresses as case sensitive.",
   "acceptance": {
     "input": {"path": "fixtures/visited_urls.txt", "format": "text/plain"},

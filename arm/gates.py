@@ -35,6 +35,11 @@ from pathlib import Path
 
 from arm import sandbox
 
+NOT_INSTALLED = "not installed"
+PASSED = "passed"
+FAILED = "failed"
+NOT_RUN = "not run"
+
 REQUIRED_GATES = ("ruff", "bandit", "test")
 GATE_TIMEOUT = 60
 OUTPUT_LIMIT = 2500
@@ -121,6 +126,26 @@ def bandit_gate(tool_path) -> Gate:
     if code != 0:
         return Gate("bandit", False, output, "bandit -q -f txt")
     return Gate("bandit", True, "", "bandit -q -f txt")
+
+
+def code_gates(path) -> dict:
+    """Ruff and bandit as recorded status strings, for the attempt record.
+
+    This is the recording view: it never decides anything. Enforcement is
+    :func:`run_gates`, which refuses promotion unless every gate passed.
+    """
+    if path is None or not Path(path).exists():
+        return {"ruff": NOT_RUN, "bandit": NOT_RUN}
+    out = {}
+    for name, gate in (("ruff", ruff_gate), ("bandit", bandit_gate)):
+        result = gate(path)
+        if result.passed:
+            out[name] = PASSED
+        elif NOT_INSTALLED in result.output:
+            out[name] = NOT_INSTALLED
+        else:
+            out[name] = FAILED
+    return out
 
 
 def test_gate(*, tool_path, entry, params, input_text, expected_text, timeout=20, exact=True,

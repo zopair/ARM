@@ -23,6 +23,7 @@ class Task:
     success: list = field(default_factory=list)
     need: dict = field(default_factory=dict)
     path: Path | None = None
+    task_type: str = "general"
 
     @classmethod
     def load(cls, path) -> "Task":
@@ -69,6 +70,7 @@ class Task:
             need={"capability": str(need["capability"]), "keywords": [str(k) for k in keywords],
                   "params": dict(need.get("params") or {})},
             path=Path(path) if path else None,
+            task_type=str(raw.get("type") or "general"),
         )
 
     def acceptance_summary(self) -> dict:

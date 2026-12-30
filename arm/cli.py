@@ -1,4 +1,4 @@
-"""Command line entry point: python -m arm <run|run-all|report|library>."""
+"""Command line entry point: python -m arm <run|run-all|library|search|sources|report>."""
 
 from __future__ import annotations
 
@@ -9,7 +9,9 @@ from pathlib import Path
 
 from arm.library import Library
 from arm.providers import DryRunProvider, GeminiProvider, OpenCodeProvider
-from arm.runner import DEFAULT_ROOT, TaskFailed, routes_by_task, run_all, run_task
+from arm.report import write_report
+from arm.runner import DEFAULT_ROOT, TaskFailed, run_all, run_task
+from arm.sources import SourceSearch, terms
 from arm.task import TaskSpecError
 
 
@@ -35,38 +37,35 @@ def _print_result(result: dict) -> None:
             print(f"  output:    {result['output']} (below what was asked)")
         if result.get("report"):
             print(f"  report:    {result['report']}")
-    print(f"  routes:    {len(result.get('routes') or [])} (python -m arm report {result['task']})")
+    print(f"  routes:    {len(result.get('routes') or [])} (python -m arm report)")
     print(f"  log:       {result['log']}")
 
 
-def _print_report(tasks: dict, only=None) -> None:
-    shown = 0
-    for task_id in sorted(tasks):
-        bucket = tasks[task_id]
-        if only and task_id != only:
-            continue
-        shown += 1
-        routes = bucket["routes"]
-        print(f"task {task_id}: {len(routes)} route(s)")
-        for route in routes:
-            head = f"  {route['id'] or '-'} {route['kind']}"
-            outcome = route["outcome"]
-            timing = ""
-            if route["duration_s"] is not None:
-                timing = f" {route['duration_s']}s"
-            calls = ""
-            if route["model_calls"] is not None:
-                calls = f" {route['model_calls']} call(s)"
-            tool = f" tool: {route['tool']}" if route["tool"] else ""
-            print(f"{head:<26} {outcome}{timing}{calls}{tool}")
-            if route["plan"]:
-                print(f"      plan: {route['plan']}")
-            if route["reason"]:
-                print(f"      why:  {route['reason']}")
-        for skipped in bucket.get("skipped") or []:
-            print(f"  (skipped {skipped['kind']}: {skipped['reason']})")
-    if not shown:
-        print("no routes in the attempt log yet")
+def _print_search(search: dict) -> None:
+    if not search.get("enabled", True):
+        print(f"query: {search.get('query') or '-'}")
+        print(f"  {search['reason']}")
+        return
+    print(f"query: {search['query']}")
+    for name, state in search["sources"].items():
+        print(f"  {name:<12} {state['status']:<12} {state['results']:>2}  {state['reason']}")
+        if state.get("retry_after_seconds") is not None:
+            print(f"  {'':<12} retry after {state['retry_after_seconds']}s")
+    if not search["results"]:
+        print("no results")
+        return
+    print()
+    for item in search["results"]:
+        print(f"[{item['source']}] {item['name']} - {item['licence'] or 'no licence stated'}")
+        if item["description"]:
+            print(f"    {item['description']}")
+        print(f"    {item['url']}")
+
+
+def _print_sources() -> None:
+    for source in SourceSearch().describe():
+        print(f"{source['source']}: up to {source['results_per_search']} results per search")
+        print(f"  {source['limit']}")
 
 
 def main(argv=None) -> int:
@@ -82,16 +81,23 @@ def main(argv=None) -> int:
     all_parser = sub.add_parser("run-all", help="run every task file in a directory, in order")
     all_parser.add_argument("tasks_dir", nargs="?", default="tasks")
 
-    report_parser = sub.add_parser("report", help="show the routes of every task in the attempt log")
-    report_parser.add_argument("task", nargs="?", default=None, help="only this task id")
-    report_parser.add_argument("--json", action="store_true", help="print the routes as JSON")
-
     sub.add_parser("library", help="print the tool library index")
+
+    search_parser = sub.add_parser("search", help="search the free sources for a capability")
+    search_parser.add_argument("query", help="what to look for, in words")
+    search_parser.add_argument("--limit", type=int, default=5, help="results per source")
+    search_parser.add_argument("--timeout", type=float, default=8.0, help="seconds per request")
+    search_parser.add_argument("--offline", action="store_true", help="contact nothing")
+    search_parser.add_argument("--json", action="store_true", help="print the raw result object")
+
+    sub.add_parser("sources", help="what each free source is and what its limits are")
+
+    report_parser = sub.add_parser("report", help="print and write one table over every task from the attempt log")
+    report_parser.add_argument("--out", default=None, help="where to write the table (default reports/attempts.md)")
 
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
-    provider = {"dry-run": DryRunProvider,
-                "gemini": GeminiProvider,
+    provider = {"dry-run": DryRunProvider, "gemini": GeminiProvider,
                 "opencode": OpenCodeProvider}[args.provider]()
 
     if args.command == "run":
@@ -107,14 +113,25 @@ def main(argv=None) -> int:
         results = run_all(args.tasks_dir, root=root, provider=provider)
         for result in results:
             _print_result(result)
-        return 0 if result.get("status") == "done" else 1 if all(item.get("status") == "done" for item in results) else 1
+        return 0 if all(item.get("status") == "done" for item in results) else 1
 
     if args.command == "report":
-        tasks = routes_by_task(root)
+        text, path = write_report(root, args.out)
+        print(text, end="")
+        print(f"written: {path}")
+        return 0
+
+    if args.command == "search":
+        need = {"capability": args.query, "keywords": terms({"capability": args.query}, 5)}
+        search = SourceSearch(limit=args.limit, timeout=args.timeout, offline=args.offline).search(need)
         if args.json:
-            print(json.dumps(tasks, indent=2, ensure_ascii=False))
+            print(json.dumps(search, indent=2, ensure_ascii=False))
         else:
-            _print_report(tasks, only=args.task)
+            _print_search(search)
+        return 0 if search["results"] else 1
+
+    if args.command == "sources":
+        _print_sources()
         return 0
 
     if args.command == "library":

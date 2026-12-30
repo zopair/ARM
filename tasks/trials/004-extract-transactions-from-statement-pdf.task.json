@@ -1,0 +1,26 @@
+{
+  "id": "004-extract-transactions-from-statement-pdf",
+  "type": "extract",
+  "command": "From the text layer of the supplier statement PDF, extract every transaction into a table with the columns date, description and amount, with a debit written positive and a credit written negative.",
+  "acceptance": {
+    "input": {"path": "fixtures/trials/004-statement-table-from-pdf/statement.txt", "format": "text/plain"},
+    "output": {"path": "transactions.csv", "format": "text/csv"},
+    "expected": {"path": "fixtures/trials/004-statement-table-from-pdf/transactions.expected.csv"},
+    "success": [
+      "the file starts with the header line date,description,amount",
+      "there are exactly six rows, in the order they appear on the statement",
+      "a transaction is a line that starts with a YYYY-MM-DD date and carries two figures at its end; the last figure is the running balance and the one before it is the amount",
+      "the amount sits in the Debit column or the Credit column, decided by which of the two column headings it is nearest to",
+      "a debit is written positive and a credit negative, with two decimals and no thousands separator",
+      "the description is the text between the date and the amount, with runs of whitespace collapsed to one space",
+      "a line that does not start with a date and carries no figure continues the description of the transaction above it, joined with one space, so the pallet-wrap invoice reads as one description",
+      "the opening-balance line is not a transaction and is left out, as are the totals line and everything after the first blank line below the transactions",
+      "a description that contains a comma is wrapped in double quotes, and the file ends with one newline"
+    ]
+  },
+  "need": {
+    "capability": "extract a table from a text PDF statement",
+    "keywords": ["pdf", "text layer", "statement", "table", "extract", "transactions", "debit", "credit"],
+    "params": {"columns": ["date", "description", "amount"], "debit_positive": true, "skip_rows_starting": ["Opening balance"]}
+  }
+}

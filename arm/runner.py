@@ -95,7 +95,7 @@ class _Run:
     """One task, its routes, and the evidence they leave."""
 
     def __init__(self, task, root, provider, timeout, input_text, expected_text, log, library,
-                 hits, wired):
+                 hits, wired, search=None):
         self.task = task
         self.root = root
         self.provider = provider
@@ -106,12 +106,22 @@ class _Run:
         self.library = library
         self.hits = hits
         self.wired = wired
+        self.search = search or {}
         self.run_dir = root / "runs" / task.id
         self.acceptance = task.acceptance_summary()
         self.acceptance["input_sample"] = _sample(input_text)
         self.routes = []
         self.attempt_no = 0
         self.state = {"build": None, "gates": None}
+        self.notes = []
+        self.started = time.monotonic()
+        self.attempt = sum(1 for record in log.read()
+                           if record.get("task") == task.id
+                           and record.get("step") == "attempt") + 1
+        self.record = {"tool": None, "source": None, "result": "failed",
+                       "gates": {"ruff": gates_mod.NOT_RUN, "bandit": gates_mod.NOT_RUN,
+                                 "isolation": gates_mod.NOT_RUN},
+                       "cause": None}
 
     # -- logging helpers -------------------------------------------------
     def _log(self, step, **fields):
@@ -120,8 +130,31 @@ class _Run:
     def _calls(self) -> int:
         return getattr(self.provider, "calls", 0) or 0
 
+    def finish(self, status, blocker=None, cause=None, result=None) -> dict:
+        """One "attempt" record per run, the row `python -m arm report` reads."""
+        return self.log.append(
+            self.task.id, "attempt",
+            attempt=self.attempt,
+            task_type=getattr(self.task, "task_type", "general"),
+            capability=self.task.need["capability"],
+            acceptance={"criteria": list(self.task.success),
+                        "result": result or self.record["result"]},
+            tool={"name": self.record["tool"], "source": self.record["source"]},
+            duration_ms=int((time.monotonic() - self.started) * 1000),
+            model_calls=int(self._calls()),
+            gates=self.record["gates"],
+            status=status,
+            blocker=blocker,
+            cause=cause or self.record["cause"],
+            remedy="; ".join(self.notes) or "none",
+            routes=[{"id": route["id"], "kind": route["kind"], "outcome": route["outcome"],
+                     "reason": route["reason"], "model_calls": route["model_calls"]}
+                    for route in self.routes],
+        )
+
     # -- delivery --------------------------------------------------------
     def _deliver(self, tool_name, source, test, route_id):
+        self.record.update({"tool": tool_name, "source": source, "result": "passed"})
         output_path = self.run_dir / self.task.output_name
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(test.actual, encoding="utf-8")
@@ -160,6 +193,14 @@ class _Run:
                   call_trace=getattr(self.provider, "call_log", None))
         self._log("test", tool=build.name, source="built", **gates["test"].to_dict())
         self.state["build"], self.state["gates"] = build, gates
+        self.record["tool"], self.record["source"] = build.name, "built"
+        statuses = {gate["gate"]: (gates_mod.PASSED if gate["passed"] else gates_mod.FAILED)
+                    for gate in gates["gates"]}
+        self.record["gates"] = {
+            "ruff": statuses.get("ruff", gates_mod.NOT_RUN),
+            "bandit": statuses.get("bandit", gates_mod.NOT_RUN),
+            "isolation": statuses.get("test", gates_mod.NOT_RUN),
+        }
         return gates
 
     # -- routes ----------------------------------------------------------
@@ -174,6 +215,7 @@ class _Run:
         if not test.passed:
             self._log("refused", tool=hit.name, source="library",
                       reason="library tool failed its isolation test, so it was not used")
+            self.notes.append(f"library tool {hit.name} failed its isolation test; built instead")
             return {"passed": False, "tool": hit.name, "reason": test.reason,
                     "gates": [{"gate": "test", "passed": False, "detail": test.reason, "output": ""}]}
         entry = self.library.record_reuse(hit.name)
@@ -183,9 +225,32 @@ class _Run:
                 "final": final, "gates": [{"gate": "test", "passed": True, "detail": test.isolation, "output": ""}]}
 
     def route_external(self):
-        search = SourceSearch().search(self.task.need)
-        return {"passed": False, "tool": None,
-                "reason": f"no ready external tool was usable: {search['reason']}"}
+        return {"passed": False, "tool": None, "reason": self._external_reason()}
+
+    def _external_reason(self) -> str:
+        """Why the external route cannot be taken, in the search's own words."""
+        search = self.search
+        if not search.get("wired"):
+            return "no source adapter is wired"
+        if not search.get("enabled", True):
+            return f"the source search is off: {search.get('reason') or 'disabled'}"
+        found = len(search.get("results") or [])
+        if found:
+            return (f"{found} candidate(s) found, but adopting a third-party tool automatically "
+                    "is not built, so nothing from outside is used")
+        return f"the search found no ready tool: {search.get('reason') or 'no results'}"
+
+    def _first_route(self) -> str:
+        for kind in ROUTE_ORDER:
+            if kind == "library":
+                if self.hits:
+                    return kind
+                self._log("route_skipped", kind=kind, reason="the library has no tool for this gap")
+            elif kind == "external":
+                self._log("route_skipped", kind=kind, reason=self._external_reason())
+            else:
+                return kind
+        return "build"
 
     def _ladder(self, need, acceptance, first_build):
         """One method, its repair and its stronger-model attempt. Same route."""
@@ -313,20 +378,6 @@ class _Run:
                 "final": final, "gates": gates["gates"]}
 
     # -- the replanner ---------------------------------------------------
-    def _first_route(self) -> str:
-        for kind in ROUTE_ORDER:
-            if kind == "library":
-                if self.hits:
-                    return kind
-                self._log("route_skipped", kind=kind, reason="the library has no tool for this gap")
-            elif kind == "external":
-                if self.wired:
-                    return kind
-                self._log("route_skipped", kind=kind, reason="no source adapter is wired")
-            else:
-                return kind
-        return "build"
-
     def _next_route(self, current, tried) -> str | None:
         start = ROUTE_ORDER.index(current) + 1
         for kind in ROUTE_ORDER[start:]:
@@ -335,8 +386,8 @@ class _Run:
             if kind == "library" and not self.hits:
                 self._log("route_skipped", kind=kind, reason="the library has no tool for this gap")
                 continue
-            if kind == "external" and not self.wired:
-                self._log("route_skipped", kind=kind, reason="no source adapter is wired")
+            if kind == "external":
+                self._log("route_skipped", kind=kind, reason=self._external_reason())
                 continue
             if kind == "split" and not _pieces(self.input_text):
                 self._log("route_skipped", kind=kind, reason="the input is too short to split")
@@ -379,6 +430,7 @@ class _Run:
                       gates=record["gates"], duration_s=record["duration_s"],
                       model_calls=record["model_calls"])
             if outcome["passed"]:
+                self.finish("done", result="passed")
                 return outcome["final"]
             if outcome.get("partial"):
                 partial = outcome
@@ -411,6 +463,20 @@ class _Run:
         else:
             reason = ("no route reached the acceptance criterion, so nothing was promoted and no output "
                       "was produced; the gap report lists every route and why each failed")
+        cause = "gates"
+        if self.state["build"] is None:
+            cause = "build"
+        elif self.record["gates"]["isolation"] == gates_mod.FAILED:
+            cause = f"isolation test of built tool {self.state['build'].name}"
+        if partial:
+            self.notes.append("the gap was reduced to its smallest useful piece")
+        blocker = ""
+        if self.state["gates"] is not None:
+            blocker = self.state["gates"].get("output") or ""
+        if not blocker and self.routes:
+            # the first route's reason is the root cause; the last one is only the symptom
+            blocker = self.routes[0].get("reason") or ""
+        self.finish("incomplete", blocker=blocker or reason, cause=cause, result="failed")
         report_path = self.run_dir / "gap-report.md"
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(self._gap_report(outcome_lines, reason), encoding="utf-8")
@@ -468,7 +534,7 @@ class _Run:
         return "\n".join(lines) + "\n"
 
 
-def run_task(task_path, root=None, provider=None, timeout=20) -> dict:
+def run_task(task_path, root=None, provider=None, timeout=20, source_search=None) -> dict:
     root = Path(root) if root else DEFAULT_ROOT
     task = Task.load(task_path)
     library = Library(root)
@@ -492,21 +558,25 @@ def run_task(task_path, root=None, provider=None, timeout=20) -> dict:
     log.append(task.id, "library_lookup", capability=need["capability"],
                keywords=need["keywords"],
                hits=[{"name": hit.name, "score": hit.score} for hit in hits])
-    search = SourceSearch().search(need)
-    log.append(task.id, "source_search", wired=search["wired"],
-               results=len(search["results"]), reason=search["reason"])
+    search = (source_search or SourceSearch()).search(need)
+    log.append(task.id, "source_search", wired=search.get("wired"),
+               enabled=search.get("enabled", True), query=search.get("query"),
+               sources={name: (state.get("status") if isinstance(state, dict) else state)
+                        for name, state in (search.get("sources") or {}).items()},
+               results=len(search.get("results") or []), reason=search.get("reason"))
 
     run = _Run(task, root, provider, timeout, input_text, expected_text, log, library,
-               hits, search["wired"])
+               hits, search.get("wired"), search)
     return run.execute()
 
 
-def run_all(tasks_dir, root=None, provider=None, timeout=20) -> list:
+def run_all(tasks_dir, root=None, provider=None, timeout=20, source_search=None) -> list:
     root = Path(root) if root else DEFAULT_ROOT
     results = []
     for path in sorted(Path(tasks_dir).glob("*.task.json")):
         try:
-            results.append(run_task(path, root=root, provider=provider, timeout=timeout))
+            results.append(run_task(path, root=root, provider=provider, timeout=timeout,
+                                    source_search=source_search))
         except (TaskFailed, TaskSpecError) as exc:
             results.append({"task": path.name, "status": "failed", "label": "failed",
                             "reason": str(exc), "missing": [str(exc)], "routes": []})

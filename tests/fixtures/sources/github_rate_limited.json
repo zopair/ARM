@@ -1,0 +1,18 @@
+{
+  "recorded_at": "2026-12-30T03:14:04+00:00",
+  "request": "https://api.github.com/search/repositories?q=dedupe&per_page=5&sort=stars&order=desc",
+  "note": "CONSTRUCTED, not captured live: GitHub's rate-limit headers as recorded on a live 200, with remaining set to 0 and the error body taken from GitHub's documented rate-limit response (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api). We could not exhaust the quota on purpose.",
+  "status": 403,
+  "headers": {
+    "x-ratelimit-limit": "10",
+    "x-ratelimit-remaining": "0",
+    "x-ratelimit-used": "10",
+    "x-ratelimit-reset": "1798600504",
+    "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+    "message": "API rate limit exceeded for 203.0.113.7. (But here's the good news: Authenticated requests get a higher rate limit.)",
+    "documentation_url": "https://docs.github.com/rest/overview/resources-in-the-rest-api#rate-limiting",
+    "status": "403"
+  }
+}

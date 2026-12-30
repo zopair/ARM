@@ -1,37 +1,20 @@
 # ARM
 
-ARM is an execution arm. You give it a command. It states what success looks like before it starts, looks for a tool it already has, searches free sources when its library has nothing, builds only the missing piece, gates that piece before it may enter the library, logs the attempt, and keeps the tool so the next task does not repeat the work.
+ARM is an execution arm. You give it a command. It states what success looks like before it starts, looks for a tool it already has, searches free sources when its library has nothing, builds only the missing piece, tests that piece in isolation, logs the attempt, and keeps the tool in its own library so the next task does not repeat the work.
 
 It is not a chat agent and it does not make decisions for anyone. It takes a task file, runs it, and leaves evidence behind.
 
 ## Order of work
 
-1. **State the acceptance criteria first.** The input, the exact output, and the conditions for success. A task file without them is refused. Then plan a route to reach them.
+1. **State the acceptance criteria first.** The input, the exact output, and the conditions for success. A task file without them is refused.
 2. **Search the library index.** Keywords, capability, purpose. If a tool fits, use it as it is.
 3. **Search free open-source sources.** Only when the library has no hit.
-4. **Build the gap.** Only when nothing fits. The exact need is named and only the missing piece is written.
+4. **Build the gap.** Only when nothing fits. The exact need is named, the analogue it mimics is named, and only the missing piece is written.
 5. **Gate the tool.** `ruff`, `bandit`, then the isolated test. A tool that fails any gate is not promoted.
 6. **Log the attempt.** One JSON object per line in `logs/attempts.jsonl`.
 7. **Promote and run.** A tool that passed every gate enters the library. A tool that did not is never promoted.
 
-## Routes and the replanner
-
-A **route** is one concrete way to reach the acceptance criterion. ARM plans the first route, runs it, and when it fails it replans onto a materially different one instead of repeating the same attempt. A route is not a retry.
-
-| route | what it is |
-| --- | --- |
-| `library` | a tool already in the library |
-| `external` | a ready tool from the free external sources (skipped while no adapter is wired) |
-| `build` | the provider writes the tool, with one repair and one stronger-model attempt inside this route |
-| `different-method` | a fresh build that must not repeat the approach that failed |
-| `split` | the same goal on smaller pieces of the input, the outputs joined in order and compared with the whole expected output |
-| `reduced` | the smallest useful piece, labelled below what was asked |
-
-The first route is the library when it has a hit, then the external sources when an adapter is wired, otherwise `build`. Each failure moves to the next route that applies, and **at most 3 changes** are allowed (`MAX_ROUTE_CHANGES`), so a task cannot loop. A route that does not apply is logged as skipped with the reason, not as a failed route.
-
-Every route is logged when it starts (`route_start`) and when it ends (`route_end`) with its id, its kind, its plan, the tool or method it used, its gate results, its duration, its model calls and the reason it was abandoned. `python -m arm report` prints the routes of every task; `python -m arm report <task-id>` prints one; `--json` gives the same as JSON.
-
-Nothing is promoted from a failed route, and a reduced output is never presented as the requested result. When the cap is reached the task comes back `incomplete` with `runs/<task>/gap-report.md`, naming every route, why each failed, and the failing gate output.
+When a route fails, ARM replans onto a materially different one instead of repeating the attempt: see [Routes and the replanner](#routes-and-the-replanner).
 
 ## Layout
 
@@ -39,23 +22,26 @@ Nothing is promoted from a failed route, and a reduced output is never presented
 arm/                    the harness
   task.py               task file and acceptance criteria, with validation
   library.py            manifest index: load, search, promote, record reuse
-  sources.py            free source search (interface plus stub in this version)
-  gates.py              promotion gates: ruff, bandit, isolated test
+  sources.py            free source search: GitHub, PyPI, Hugging Face, with a status per source
   sandbox.py            isolated test runner
-  runner.py             plan -> lookup -> search -> build -> gates -> ladder -> log -> promote -> run
+  gates.py              the promotion gates: ruff, bandit, the isolation test, enforced
+  report.py             one table over every task, from the attempt log
+  runner.py             plan -> lookup -> search -> routes -> gates -> log -> promote -> run
   cli.py                python -m arm
-  providers/            the provider interface, dry-run, gemini and opencode
-    toolcode.py         the shared check every provider's answer must pass
+  providers/            the provider interface: dry-run, gemini and opencode
+    toolcode.py         the check every provider's answer passes, and the brief they get
     seed_tools/         the implementation the dry-run provider returns for the seed gap
 library/
   manifest.json         the index ARM searches first
   tools/                promoted tools, one file each
 tasks/                  task files with acceptance criteria
+  trials/               ten trial tasks, kept out of the CI run
 fixtures/               known inputs and known expected outputs
 logs/                   attempts.jsonl, one line per attempt
-runs/                   task output, candidates and gap reports, written at run time
+reports/                attempts.md, the table written by `python -m arm report`
+runs/                   task output, written at run time
 tests/                  the test suite
-requirements-dev.txt    the gate tools, installed at run time
+requirements-dev.txt    the gate tools (ruff, bandit), installed at run time
 ```
 
 ## Task file
@@ -108,30 +94,105 @@ Every tool exposes one entry point, `run(text, params)`, and returns a dict with
 
 Search weighs a keyword hit at 3 and a hit in the purpose text at 1, so a later task with different inputs but the same need finds the same tool.
 
+## Free source search
+
+`arm/sources.py` searches three free sources. No key, no paid service, no
+dependency: it uses `urllib` from the standard library.
+
+| source | endpoint | what it gives |
+| --- | --- | --- |
+| GitHub | `api.github.com/search/repositories` | repositories, with the SPDX licence when the repo declares one |
+| GitHub | `api.github.com/search/code` | code matches, only when a token is in `ARM_GITHUB_TOKEN` or `GITHUB_TOKEN`; an anonymous caller is refused with HTTP 401 |
+| PyPI | `pypi.org/pypi/<name>/json` | one exact package name at a time, with summary, project URL and licence |
+| Hugging Face | `huggingface.co/api/models` and `/api/datasets` | models and datasets, licence read from the `license:` tag |
+
+Every hit is normalised to the same five fields:
+
+```json
+{"name": "dedupeio/dedupe", "url": "https://github.com/dedupeio/dedupe",
+ "description": "A python library for accurate and scalable fuzzy matching...",
+ "licence": "MIT", "source": "github"}
+```
+
+`licence` is `null` when the source does not state one; nothing is inferred.
+The query is the single most specific word of the need, because the GitHub and
+Hugging Face search APIs AND the terms they are given.
+
+**Limits, per search:** 5 results per source, 8 seconds per request, one
+repository request plus at most one code request, at most 3 PyPI name lookups,
+one model and one dataset request. GitHub allows 10 search requests a minute
+without a token and 30 with one, so a search is cheap and repeatable; PyPI has
+no keyword search API, so its adapter looks up the package names the need
+suggests and says so.
+
+**When a source cannot answer, the search says which and carries on.** Each
+source reports its own status, and the run log keeps it:
+
+```
+$ python -m arm search "dedupe lines of text"
+query: dedupe
+  github       rate_limited  0  GitHub's search quota is spent; it resets at 2026-12-30T03:20:00+00:00
+               retry after 42s
+  pypi         ok            1  1 package(s) found by exact name (dedupe); PyPI has no keyword search...
+  huggingface  ok            6  6 result(s) for 'dedupe' across models and datasets
+```
+
+Statuses: `ok`, `empty` (the source answered and had nothing), `rate_limited`
+(a 403 with the quota spent, or a 429, with the reset time and the seconds to
+wait), `unreachable` (DNS, connection, TLS or timeout), `http_error` (any other
+status, with the code), `skipped` (not attempted, and the reason), `not_found`
+(PyPI: no such package). A rate-limited or unreachable source contributes no
+results; the others still do, and `sources.searched` lists only the sources
+that actually answered. If nothing answers, the reason starts with
+`no source answered` and no result is invented.
+
+`ARM_OFFLINE=1` turns the search off entirely: it contacts nothing and reports
+`offline mode`, which is how the harness tests stay offline.
+
+```
+python -m arm search "dedupe lines of text" --limit 3
+python -m arm search "parse a csv column" --json
+python -m arm sources
+```
+
+`python -m arm sources` prints each source and its limit. A task run logs one
+`source_search` line with the query, the result count, the status of every
+source and the reason.
+
+## The isolated test
+
+`arm/sandbox.py` runs the tool in a subprocess with:
+
+- its own scratch directory as the working directory
+- an environment of `PATH`, `LANG`, `PYTHONIOENCODING`, `HOME`, `TMPDIR` and nothing else, so no secret can leak in
+- a network namespace when `unshare -n` is available, and a blocked `socket` module in every case
+- a timeout, 20 seconds by default
+- the expected output compared byte for byte
+
 ## The promotion gates
 
 A built tool is promoted only when all three pass, in this order:
 
 1. **`ruff check` and `ruff format --check`** — lint and formatting.
 2. **`bandit -q`** — security findings: `exec`, `subprocess`, shell use, hard-coded secrets, file writes.
-3. **the isolated test** — its own process, a scratch directory, an environment of `PATH`, `LANG`, `PYTHONIOENCODING`, `HOME`, `TMPDIR` and nothing else, a network namespace when `unshare -n` is available, a blocked `socket` module in every case, a timeout, and the expected output compared byte for byte.
+3. **the isolated test** — the process, environment, network block and byte-for-byte comparison above.
 
-Every gate runs even when an earlier one failed, so a repair gets the whole picture. A single failure is a failed promotion: there is no partial pass, and the model's own claim that its code is fine is not a gate result. When a gate tool is not installed the gate fails closed with that reason instead of passing, so a machine without `ruff` and `bandit` cannot promote anything.
+Every gate runs even when an earlier one failed, so a repair gets the whole picture. A single failure is a failed promotion: there is no partial pass, and the model's own claim that its code is fine is not a gate result. When a gate tool is not installed the gate fails closed with that reason instead of passing, so a machine without `ruff` and `bandit` cannot promote anything. Install them with `python -m pip install -r requirements-dev.txt`.
 
-`mypy` and coverage are not wired as gates; they are optional and would make promotion depend on what happens to be installed.
+Lint reads a copy of the tool written `0644` in a scratch directory: ARM writes tools as data, never as executables, so the file's own mode is not part of what is judged.
 
 ## Model provider
 
-`arm/providers/base.py` defines the interface: `plan(task)` and `build(need, acceptance)`, plus the optional `repair`, `escalate` and `reduce` rungs of the ladder.
+`arm/providers/base.py` defines the interface: `plan(task)` and `build(need, acceptance)`, plus the optional `repair`, `escalate`, `rebuild` and `reduce` calls the replanner uses.
 
 `arm/providers/dry_run.py` implements it deterministically. It answers `plan` from the task itself and `build` from a small registry of seed implementations in `arm/providers/seed_tools/`. It makes no network call, needs no key and costs nothing, which is why the whole harness runs and its tests pass offline.
 
-Two real providers exist, and they do the same job in different ways:
+Two real providers exist and do the same job in different ways:
 
 - `arm/providers/opencode.py` — OpenCode writes the tool. It is the code-writing layer; ARM keeps the plan, the acceptance criterion, the library, the gates and the promotion.
 - `arm/providers/gemini.py` — the model is asked directly for the source of one tool.
 
-Both hand their answer to `arm/providers/toolcode.py`, which refuses anything that is not a plain file name holding Python that parses with `ast` and defines a top-level `run(text, params)`. A rejected answer is a failed build: it is never written as a candidate and never reaches the sandbox. `plan` makes no model call in either provider.
+Both hand their answer to `arm/providers/toolcode.py`, which refuses anything that is not a plain file name holding Python that parses with `ast` and defines a top-level `run(text, params)`. A rejected answer is a failed build: it is never written as a candidate and never reaches the sandbox.
 
 ```bash
 python -m arm --provider opencode run tasks/001-dedupe-supplier-emails.task.json
@@ -140,92 +201,58 @@ python -m arm --provider gemini   run tasks/001-dedupe-supplier-emails.task.json
 
 ### OpenCode as the code-writing layer
 
-Verified from the project itself on 2026-12-30, not from a blog:
-
-- repository: https://github.com/anomalyco/opencode (`sst/opencode` now redirects there)
-- licence: MIT, from the repository's own `LICENSE` file
-- headless: `opencode run "..."` is documented for scripts and CI; `--standalone`, `--auto`, `--archived`, `--format json` and `-m <provider>/<model>` are real flags of `opencode run` in v2.7.0
-- free provider: `opencode models` lists its own free models (`deepseek-v4.1-flash-free`, `flint-v1.1-free`, `mimo-v2.6-flash-free` and others). A run on `opencode/deepseek-v4.1-flash-free` completed with no account and no key, wrote the requested file, and reported `cost: 0`
-
-How ARM calls it, once per rung:
+Verified from the project itself on 2026-12-30: repository https://github.com/anomalyco/opencode (`sst/opencode` redirects there), MIT licence from its own `LICENSE`, headless `opencode run` documented for scripts and CI, and its own free models (`opencode models`) usable with no account and no key. ARM calls it once per rung as
 
 ```bash
 opencode run --standalone --auto --archived --format json -m opencode/deepseek-v4.1-flash-free "<prompt>"
 ```
 
-in a throwaway directory holding a config that denies `bash`, `webfetch` and writes outside the directory, and allows editing inside it. The prompt asks for exactly one file, `tool.py`. ARM reads that file, refuses a run that wrote none or several, and validates the source as above. The directory is deleted afterwards; nothing OpenCode writes reaches the repository.
+in a throwaway directory whose config denies `bash`, `webfetch` and writes outside it, and asks for exactly one file, `tool.py`. A run that wrote none or several is refused. The binary is installed at run time (`npm i -g @opencode/cli@2.7.0`) and is large, about 1.1 GB unpacked.
 
-Settings: `ARM_OPENCODE_MODEL` (default `opencode/deepseek-v4.1-flash-free`), `ARM_OPENCODE_STRONG_MODEL` (default `opencode/big-pickle`), `ARM_OPENCODE_MAX_CALLS` (default 4), `ARM_OPENCODE_TIMEOUT` seconds (default 240), `ARM_OPENCODE_BIN` if the binary is not on `PATH`.
-
-The environment is passed through unchanged, so a key the caller exported reaches OpenCode the way its own docs describe. The default free models need no key. Pointing OpenCode at Gemini needs a Google model selected in OpenCode's own configuration; that is OpenCode's own sign-in, not something ARM sets up.
-
-The binary is installed at run time (`npm i -g @opencode/cli@2.7.0`) and is large: about 1.1 GB unpacked, because npm pulls one binary per platform. The workflow installs it in its own job so the test matrix does not pay for it, and every test that needs it skips when it is absent.
-
-### Which Gemini model
-
-Google retires models per key: on 2026-12-30 the API answered `models/gemini-2.5-flash is no longer available to new users` and pointed at `gemini-3.5-flash-lite`, which is the default here. Both models are settings, so a retirement is an environment change, not a code change.
+Settings: `ARM_OPENCODE_MODEL`, `ARM_OPENCODE_STRONG_MODEL`, `ARM_OPENCODE_MAX_CALLS`, `ARM_OPENCODE_TIMEOUT`, `ARM_OPENCODE_BIN`.
 
 ### The Gemini key
 
-The key is read from the environment variable `GEMINI_API_KEY`. It is sent in the `x-goog-api-key` header, never in a URL, and it is never written to the repository, a task file, a fixture, a log line or an error message. Nothing in this repository contains a key, and nothing should: a task file or a fixture holding one would leak it into every log that quotes them.
+The key is read from `GEMINI_API_KEY`, sent in the `x-goog-api-key` header, never in a URL, and never written to the repository, a task file, a fixture, a log line or an error message. Google retires models per key: on 2026-12-30 the API answered that `gemini-2.5-flash` is no longer available to new users, so the default is `gemini-3.5-flash-lite` (`ARM_GEMINI_MODEL`), with `gemini-3.5-flash` as the stronger rung (`ARM_GEMINI_STRONG_MODEL`).
 
 ### The call cap
 
-A single task may make **6 model calls** by default (`ARM_GEMINI_MAX_CALLS`, `ARM_OPENCODE_MAX_CALLS`): the build route's build, repair and stronger-model attempt, then the different-method, split and reduced routes. For Gemini every HTTP attempt counts, retries included. For OpenCode one non-interactive run counts as one call, even though OpenCode may take several model steps inside it. When the cap is reached the provider refuses to go further and says so; the ladder records that rung as failed and carries on with what it has.
-
-Other Gemini settings: `ARM_GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `ARM_GEMINI_STRONG_MODEL` (default `gemini-3.5-flash`), `ARM_GEMINI_TIMEOUT` seconds (default 90, enough for a thinking model on the stronger rung), `ARM_GEMINI_BACKOFF` seconds (default 1.0).
+A single task may make 6 model calls by default (`ARM_GEMINI_MAX_CALLS`, `ARM_OPENCODE_MAX_CALLS`): build, repair, stronger model, different method, split, reduced. Every HTTP attempt counts, retries included; for OpenCode one run counts as one call. One call is held back for the reduced route, so a retry cannot spend the slot the route that still delivers something needs. When the cap is reached the provider refuses to go further and says so; the replanner records that route as abandoned and carries on.
 
 ### Retry
 
-A Gemini request is retried only on 429 and 5xx, with exponential backoff (1s, 2s by default). Any other refusal — 400, 403, a blocked prompt, a body without text — fails at once with the API's own reason, without retrying. A network failure is reported, not retried. An OpenCode run that exits non-zero is a failed rung with its output attached, and the ladder moves on.
+A Gemini request is retried only on 429 and 5xx, with exponential backoff (1s, 2s). Any other refusal — 400, 403, a blocked prompt, a body without text — fails at once with the API's own reason. An OpenCode run that exits non-zero is a failed route with its output attached.
 
 ## Run the example
 
 ```bash
-python -m pip install -r requirements-dev.txt   # ruff and bandit, for the gates
 python -m arm run tasks/001-dedupe-supplier-emails.task.json
 python -m arm run tasks/002-dedupe-visited-urls.task.json
-python -m arm report
 python -m arm library
 ```
 
-Or both tasks in order:
+Or both tasks in order, and then the report over every task:
 
 ```bash
 python -m arm run-all tasks
+python -m arm report
 ```
 
-The first task finds no tool in the empty library, finds nothing in free sources, builds `dedupe_lines`, gates it, promotes it and runs it. The second task is a different job with different inputs, and it uses the same tool with different parameters (`ignore_case: false`, `keep: "last"`) without building anything:
+The first task finds no tool in the empty library, finds nothing in free sources, builds `dedupe_lines`, tests it in isolation, promotes it and runs it. The second task is a different job with different inputs, and it uses the same tool with different parameters (`ignore_case: false`, `keep: "last"`) without building anything:
 
 ```
 task 001-dedupe-supplier-emails
-  provider:  dry-run
   tool:      dedupe_lines (built)
-  label:     complete
   isolation: process,scrubbed-env,socket-block
   output:    runs/001-dedupe-supplier-emails/suppliers.unique.txt
 
 task 002-dedupe-visited-urls
-  provider:  dry-run
   tool:      dedupe_lines (library)
-  label:     complete
   isolation: process,scrubbed-env,socket-block
   output:    runs/002-dedupe-visited-urls/visited_urls.unique.txt
 ```
 
-`logs/attempts.jsonl` shows the order: `plan`, `library_lookup`, `source_search`, `route_start`, `build`, `gates`, `test`, `promote`, `route_end`, `run` for the first task; `route_start`, `test`, `reuse`, `route_end`, `run` for the second. No `build` line appears twice.
-
-When a route fails the log carries the reason on its `route_end` record, then the next `route_start`, its `gates`, `test` and so on, and finally `gap_report` if nothing passed. `runs/<task>/candidate/attempt-<n>/` keeps every version of the tool that was gated, so the failures stay inspectable.
-
-```
-task 003-strip-trailing-whitespace: 4 route(s)
-  route-1 build            abandoned 12.4s 3 call(s) tool: trim_trailing
-      plan: the provider writes the tool for the gap (one repair and one stronger model inside)
-      why:  failed gates: test
-  route-2 different-method abandoned 3.1s 1 call(s) tool: strip_lines
-      ...
-  (skipped external: no source adapter is wired)
-```
+`logs/attempts.jsonl` shows the order: `plan`, `library_lookup`, `source_search`, `build`, `test`, `promote`, `run` for the first task; `plan`, `library_lookup`, `test`, `reuse`, `run` for the second. No `build` line appears twice.
 
 ## Tests
 
@@ -233,22 +260,92 @@ task 003-strip-trailing-whitespace: 4 route(s)
 python -m unittest discover -s tests -v
 ```
 
-The suite covers the task spec refusing work without acceptance criteria, the library index and its search, the sandbox refusing a mismatch, a network attempt, a timeout and a missing file, the environment scrub, the dry-run provider making no socket call, the full seed loop, reuse without rebuilding, the `python -m arm` entry point, the gate order and the partial-pass refusal, the gemini answer parsing, the call cap and the retry rules, and the replanner: the route order, a repair staying inside the build route, a change to a different method, the change cap, the skipped routes, the route record fields, the reduced route, and the report grouping routes by task.
+The suite covers the task spec refusing work without acceptance criteria, the library index and its search, the sandbox refusing a mismatch, a network attempt, a timeout and a missing file, the environment scrub, the dry-run provider making no socket call, the full seed loop, reuse without rebuilding, and the `python -m arm` entry point running a task end to end.
 
-The provider tests are fixture-based: a fake transport returns canned API bodies and a fake runner stands in for the OpenCode binary, so they need no network, no key and no binary. The one real-model test skips unless `GEMINI_API_KEY` is set, and the one live OpenCode test skips unless the binary is present and `ARM_OPENCODE_LIVE` is set. The tests that need the real `ruff` and `bandit` skip when they are not installed; the promotion path itself does not skip.
+The source search is tested from recorded responses in
+`tests/fixtures/sources/` (one HTTP response per file, with the URL it came
+from): the five-field shape, the licence extraction for each source, the result
+cap, a spent GitHub quota, an HTTP error, an unreachable source, the case where
+nothing answers, offline mode, and the runner logging each source's status.
+Those tests replay the fixtures through a recorded transport, so the suite
+opens no socket. One live smoke test hits the real APIs; it is skipped unless
+`ARM_LIVE_TESTS=1` is set and the network answers:
+
+```bash
+ARM_LIVE_TESTS=1 python -m unittest tests.test_sources -v
+```
+
+## Routes and the replanner
+
+A **route** is one concrete way to reach the acceptance criterion. ARM plans the first route, runs it, and when it fails it replans onto a materially different one. A route is not a retry.
+
+| route | what it is |
+| --- | --- |
+| `library` | a tool already in the library |
+| `external` | a ready tool from the free external sources; skipped while adopting a third-party tool is not built |
+| `build` | the provider writes the tool, with one repair and one stronger-model attempt inside this route |
+| `different-method` | a fresh build that must not repeat the approach that failed |
+| `split` | the same goal on smaller pieces of the input, outputs joined and compared with the whole expected output |
+| `reduced` | the smallest useful piece, labelled below what was asked |
+
+Each failure moves to the next route that applies, and **at most 3 changes** are allowed (`MAX_ROUTE_CHANGES`), so a task cannot loop. A route that does not apply is logged as `route_skipped` with the reason, not as a failed route.
+
+Every route is logged when it starts (`route_start`) and ends (`route_end`) with its id, kind, plan, the tool or method it used, its gate results, its duration, its model calls and the reason it was abandoned. The `attempt` record carries them too, so the report shows them per task.
+
+Nothing is promoted from a failed route, and a reduced output is never presented as the requested result: it is delivered with `label: "below what was asked"` and the missing part named. When the cap is reached the task comes back `incomplete` with `runs/<task>/gap-report.md`, naming every route, why each failed, and the failing gate output.
+
+## Trial tasks
+
+`tasks/trials/` holds ten task files, each with its acceptance criteria and fixtures, written to fill the library once a real provider is wired in. They sit outside `tasks/` because the CI step runs every task directly under `tasks/`, and a task whose tool cannot be built yet would fail there. [docs/trial-tasks.md](docs/trial-tasks.md) lists the ten, the capability each one exercises and its acceptance criterion.
+
+## The attempt record
+
+Every run appends one `attempt` record to `logs/attempts.jsonl`, after its step records (`plan`, `library_lookup`, `source_search`, `build`, `test`, `promote`, `run`). One JSON object per line, append only, sorted keys, written even when the run fails.
+
+| Field | Meaning |
+| --- | --- |
+| `ts` | when the record was written, UTC |
+| `task` | the task id |
+| `step` | `attempt` |
+| `attempt` | 1 for the first run of that task, counting up on every later run |
+| `task_type` | the task file's `type`: `dedupe`, `extract`, `format`, `classify`, `compare`, `merge`, `normalise`, `generate`, `validate`, or `general` when the file names none |
+| `capability` | `need.capability`, the string the library was searched for |
+| `acceptance.criteria` | `acceptance.success`, the conditions the task set before it ran |
+| `acceptance.result` | `passed` when the tool's output matched `acceptance.expected` byte for byte, `failed` otherwise |
+| `tool.name`, `tool.source` | the tool that ran and whether it came from the `library` or was `built` |
+| `duration_ms` | wall-clock time of the whole run, in milliseconds |
+| `model_calls` | model calls the provider counted; the dry-run provider makes none, so this is 0 until a real provider is wired |
+| `gates.ruff`, `gates.bandit` | `passed`, `failed`, `not installed` or `not run` |
+| `gates.isolation` | the isolated test: `passed`, `failed` or `not run` |
+| `status` | `done`, `incomplete`, or `failed` when the task file itself is broken |
+| `blocker` | what stopped the run, or `null` |
+| `cause` | the step the run stopped in, or `null` |
+| `remedy` | what the harness did about it, or `none` |
+| `routes` | every route of the run: id, kind, outcome, the reason it was abandoned and its model calls |
+
+The gates are enforced, not merely recorded: a tool that fails one is not promoted, and the attempt record carries the statuses (`passed`, `failed`, `not installed`, `not run`) so the report can show them. A gate that is not installed fails closed. Install the gates with `python -m pip install -r requirements-dev.txt`.
+
+## Report
+
+```bash
+python -m arm report
+python -m arm report --out reports/latest.md
+```
+
+It prints one table over every task in `tasks/` and `tasks/trials/`, and writes the same table to `reports/attempts.md`, so a number in a report can always be traced back to a line in `logs/attempts.jsonl`. The columns are Task, Type, Capability, Acceptance criterion, Acceptance result, Tool, Source, Duration (ms), Model calls, Gates, Attempts, Routes, Blocker, Cause and Remedy.
+
+A task with no attempt yet shows `not run yet` in every column the log would have filled. A log written before the attempt record existed still reports what its step records support, and says `not recorded` for the rest. A half-written last line is skipped rather than crashing the report.
 
 ## Not built in this version
 
-- A real free source search. `arm/sources.py` is an interface and a stub that reports it found nothing, rather than pretending it looked.
+- A provider registry: today there are three providers behind one interface, not a list with an ordered fallback and a per-provider rotation.
+- Adopting a ready external tool: the search finds candidates, and the `external` route says so and stands aside, because downloading and running a third-party tool is not built.
 - `mypy` and coverage as gates.
-- An external source adapter: the `external` route is planned, logged as skipped, and never used.
-- An OpenCode run counted per model step; one run counts as one call.
-- Parallel tasks, retries of a whole task and tool versioning.
-- Any storage beyond the JSON manifest and the JSONL log.
+- Parallel tasks, retrying a whole task and tool versioning.
 
 ## Requirements
 
-Python 3.10 or newer. The harness itself is standard library only. The promotion gates need `ruff` and `bandit` installed at run time (`requirements-dev.txt`); without them nothing is promoted. The OpenCode provider needs the `opencode` binary (`npm i -g @opencode/cli@2.7.0`, about 1.1 GB unpacked); the dry-run and gemini providers do not. No paid service, no key for the dry-run path, no model download.
+Python 3.10 or newer. Standard library only. No paid service, no key, no model download.
 
 ## Licence
 

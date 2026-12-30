@@ -5,4 +5,4 @@ its own library, searches free sources when the library has nothing, builds only
 the missing piece, tests it in isolation, logs the attempt and promotes it.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

@@ -1,0 +1,63 @@
+{
+  "recorded_at": "2026-12-30T03:14:04+00:00",
+  "request": "https://api.github.com/search/repositories?q=dedupe+lines&per_page=3&sort=stars&order=desc",
+  "note": "",
+  "status": 200,
+  "headers": {
+    "x-ratelimit-limit": "10",
+    "x-ratelimit-remaining": "9",
+    "x-ratelimit-used": "1",
+    "x-ratelimit-reset": "1798600504",
+    "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+    "total_count": 65,
+    "incomplete_results": false,
+    "items": [
+      {
+        "full_name": "ericyd/vscode-dedupe",
+        "html_url": "https://github.com/ericyd/vscode-dedupe",
+        "description": "VSCode extension that removes all duplicate lines from the active document",
+        "stargazers_count": 2,
+        "language": "JavaScript",
+        "license": {
+          "key": "mit",
+          "name": "MIT License",
+          "spdx_id": "MIT",
+          "url": "https://api.github.com/licenses/mit",
+          "node_id": "MDc6TGljZW5zZTEz"
+        },
+        "topics": []
+      },
+      {
+        "full_name": "Ielmahi/dedupex-releases",
+        "html_url": "https://github.com/Ielmahi/dedupex-releases",
+        "description": "High-performance desktop app for removing duplicate lines from massive text datasets (100GB+)",
+        "stargazers_count": 2,
+        "language": null,
+        "license": null,
+        "topics": [
+          "avalonia",
+          "big-data",
+          "big-data-processing",
+          "csharp",
+          "deduplication",
+          "deduplication-filter",
+          "desktop-app",
+          "dotnet",
+          "performance",
+          "text-processing"
+        ]
+      },
+      {
+        "full_name": "rogue-agent1/dedupe-lines",
+        "html_url": "https://github.com/rogue-agent1/dedupe-lines",
+        "description": null,
+        "stargazers_count": 0,
+        "language": "Python",
+        "license": null,
+        "topics": []
+      }
+    ]
+  }
+}

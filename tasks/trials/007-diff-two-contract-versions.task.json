@@ -1,0 +1,23 @@
+{
+  "id": "007-diff-two-contract-versions",
+  "type": "compare",
+  "command": "Show what changed between version 1 and version 2 of the operating contract as a unified diff, so the new article can be reviewed before it is signed.",
+  "acceptance": {
+    "input": {"path": "fixtures/trials/007-contract-diff/contract-two-versions.txt", "format": "text/plain"},
+    "output": {"path": "contract.diff", "format": "text/plain"},
+    "expected": {"path": "fixtures/trials/007-contract-diff/contract.expected.diff"},
+    "success": [
+      "the first two lines are --- a/ZOPAIR_AGENT_OPERATING_CONTRACT.md and +++ b/ZOPAIR_AGENT_OPERATING_CONTRACT.md",
+      "the diff holds exactly two hunks: one changing article 2, one inserting article 12",
+      "each hunk starts with an @@ -line,count +line,count @@ line and carries three unchanged lines of context on each side",
+      "removed lines start with -, added lines with + and unchanged lines with one space, and an unchanged blank line appears as a single space",
+      "a line that only moved because an article was inserted is not reported as changed",
+      "the file ends with one newline"
+    ]
+  },
+  "need": {
+    "capability": "unified diff of two versions of a text file",
+    "keywords": ["diff", "unified", "compare", "versions", "patch", "review", "text"],
+    "params": {"context": 3, "label_a": "a/ZOPAIR_AGENT_OPERATING_CONTRACT.md", "label_b": "b/ZOPAIR_AGENT_OPERATING_CONTRACT.md"}
+  }
+}

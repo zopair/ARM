@@ -1,0 +1,9 @@
+row,employee_id,field,problem
+3,E-102,hours,out of range (must be 0 to 12)
+4,E-103,name,required field is empty
+5,E-101,employee_id+date,duplicate of row 2
+6,E-104,date,outside 2026-11
+6,E-104,national_id,must be 14 digits
+7,E-105,hours,out of range (must be 0 to 12)
+8,E-106,date,not in YYYY-MM-DD
+9,E-107,national_id,required field is empty

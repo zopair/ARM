@@ -14,7 +14,7 @@ from arm import sandbox
 from arm.library import Library
 from arm.providers.base import BuildResult, Provider, ProviderError
 from arm.runner import MAX_ROUTE_CHANGES, routes_by_task, run_task
-from tests.helpers import make_root
+from tests.helpers import OfflineSearch, make_root
 
 TASK = "tasks/001-dedupe-supplier-emails.task.json"
 CODE = "def run(text, params=None):\n    return {'output': text}\n"
@@ -111,7 +111,8 @@ class RouteTests(unittest.TestCase):
 
     def run_with(self, provider, gates):
         with mock.patch.object(gates_mod, "run_gates", gates):
-            return run_task(self.root / TASK, root=self.root, provider=provider)
+            return run_task(self.root / TASK, root=self.root, provider=provider,
+                            source_search=OfflineSearch())
 
     def test_a_first_build_that_passes_is_one_route_and_complete(self):
         provider = ScriptedProvider(builds=[build("first_tool")])
@@ -214,7 +215,8 @@ class RouteTests(unittest.TestCase):
         self.assertIn("library", kinds)
         self.assertIn("external", kinds)
         external = [item for item in skipped if item["kind"] == "external"][0]
-        self.assertIn("no source adapter", external["reason"])
+        self.assertTrue(external["reason"])
+        self.assertIn("source search", external["reason"])
 
     def test_the_route_record_carries_plan_tool_gates_duration_and_calls(self):
         provider = ScriptedProvider(builds=[build("first_tool")], repairs=[build("repaired_tool")],

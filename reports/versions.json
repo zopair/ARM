@@ -46,6 +46,11 @@
       "fingerprint": {
         "files": 138,
         "sha256": "dc4a56c96178eb927aea245d6e9b52515bf52dfd4e25ac2832eb5610290cfa89"
+      },
+      "pinned": {
+        "commit": "2442819ad1399e8086f233d4267870fcf79164b2",
+        "tag": "arm-gen3-2026-12-30",
+        "tree": "c9766bffc9cadd26400ab3134ed212ccdf7e188c"
       }
     },
     {
@@ -97,6 +102,11 @@
       "fingerprint": {
         "files": 145,
         "sha256": "3050f8876160cfc141b147611c7e44b9146c1155835d4b7490ab025bcbe6230a"
+      },
+      "pinned": {
+        "commit": "cc921d185b77ccc482a216c62fc0b5b2b75c5d7c",
+        "tag": "arm-gen4-2026-12-30",
+        "tree": "7e11e95e82209145373743ddf8da953f4ab67ea6"
       }
     },
     {
@@ -146,6 +156,11 @@
       "fingerprint": {
         "files": 151,
         "sha256": "c508cab16a1a7978526995fa4fcceabdb62c5b3e9854bed3aa3299517583cfc2"
+      },
+      "pinned": {
+        "commit": "6790decc5cbe099edc06a0d43905be51fc9354e2",
+        "tag": "arm-gen5-2026-12-30",
+        "tree": "0a9da2da3604fe10564ebab387f08a599061f365"
       }
     },
     {
@@ -199,6 +214,11 @@
       "fingerprint": {
         "files": 156,
         "sha256": "d4159c394ac128a64c12d03b2dab5d71d428db8b954e6d41caaab11175a38cd2"
+      },
+      "pinned": {
+        "commit": "b6f44e965bf5d663bcee82fdf97c709e66d401e9",
+        "tag": "arm-gen6-2026-12-30",
+        "tree": "61c091d97a34d88e4d68077cba8d674f5a416ab7"
       }
     }
   ]

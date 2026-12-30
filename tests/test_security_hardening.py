@@ -185,6 +185,9 @@ class EvidenceCheckTests(unittest.TestCase):
         candidate = Path(tempfile.mkdtemp(prefix="arm-ev-cand-"))
         self.make_tree(baseline, "", {"tasks": []})
         (baseline / "tests" / "test_slugify.py").unlink()
+        # The tool must be new: a tool that already existed in the baseline is not
+        # this candidate's work, so the fixture removes it from the baseline too.
+        (baseline / "arm" / "agent_tools" / "slugify.py").unlink()
         real = (
             "import unittest\n"
             "from arm.agent_tools import slugify\n\n"

@@ -158,6 +158,28 @@ class BenchmarkTests(unittest.TestCase):
             violations = validate_candidate_integrity(source, candidate)
             self.assertEqual(len(violations), 2)
 
+    def test_the_reference_data_and_seed_tasks_are_protected_but_the_workspace_is_not(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, candidate = Path(tmp) / "source", Path(tmp) / "candidate"
+            for root in (source, candidate):
+                (root / "tasks" / "trials").mkdir(parents=True)
+                (root / "fixtures").mkdir()
+                (root / "runs").mkdir()
+                (root / "tasks" / "001-seed.task.json").write_text('{"id": "001"}')
+                (root / "tasks" / "trials" / "003.trial.task.json").write_text('{"id": "003"}')
+                (root / "fixtures" / "expected.txt").write_text("a\n")
+            (candidate / "fixtures" / "expected.txt").write_text("b\n")
+            (candidate / "tasks" / "001-seed.task.json").write_text('{"id": "001", "acceptance": {}}')
+            # The task workspace and the run directory stay open to the candidate.
+            (candidate / "tasks" / "trials" / "003.trial.task.json").write_text('{"id": "003", "reordered": true}')
+            (candidate / "runs").mkdir(exist_ok=True)
+            (candidate / "runs" / "out.txt").write_text("scratch")
+            violations = validate_candidate_integrity(source, candidate)
+            self.assertIn("modified protected file: fixtures/expected.txt", violations)
+            self.assertIn("modified protected file: tasks/001-seed.task.json", violations)
+            self.assertFalse(any("trials" in item for item in violations))
+            self.assertFalse(any("runs/" in item for item in violations))
+
     def test_the_architecture_detector_is_protected_from_the_candidate(self):
         # The benchmark reads the candidate's own arm/architecture.py. If a
         # candidate could edit the detector it could resolve a finding by

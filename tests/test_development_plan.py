@@ -34,8 +34,15 @@ class DevelopmentPlanTests(unittest.TestCase):
         self.assertEqual(second["target_finding"]["id"], "high_fan_out:arm.cli")
         self.assertEqual(tooling["priority"], "low")
         self.assertEqual(tooling["dependencies"], [first["id"]])
-        self.assertTrue(any("one cohesive structural source refactor" in item
+        # The owner's decision: the seed list is evidence, not an assignment. The
+        # instructions must still state the structural requirement and the proof
+        # it needs, and must not impose an order on the agent's own plan.
+        self.assertTrue(any("You decide which defect to fix" in item
                             for item in plan["agent_instructions"]))
+        self.assertTrue(any("named finding disappears" in item
+                            for item in plan["agent_instructions"]))
+        self.assertFalse(any("First select the highest-priority" in item
+                             for item in plan["agent_instructions"]))
 
     def test_empty_findings_create_discovery_task(self):
         plan = build_development_plan({"findings": []}, {})

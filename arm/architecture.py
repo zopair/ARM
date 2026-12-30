@@ -38,6 +38,15 @@ def _imports(tree: ast.AST, module: str, package: str) -> list[str]:
                     found.add(".".join(prefix))
             elif node.module:
                 found.add(node.module)
+    # Importing `pkg.sub` runs `pkg/__init__.py` first, so a module that lives in
+    # a subpackage and imports one of that subpackage's own modules depends on
+    # the subpackage itself. Without this edge the import form alone can hide a
+    # cycle: `from arm.providers import adapters` and
+    # `import arm.providers.adapters as adapters` initialise the package in the
+    # same order, but only the first one used to show the edge.
+    if package.count(".") >= 1 and module != package:
+        if any(item.startswith(package + ".") for item in found):
+            found.add(package)
     return sorted(found)
 
 
@@ -57,6 +66,44 @@ def _relative_submodules(tree: ast.AST, package: str, known: set[str]) -> list[s
                 if candidate in known:
                     extra.add(candidate)
     return sorted(extra)
+
+
+def _cyclic_components(graph: dict[str, list[str]]) -> list[list[str]]:
+    """Strongly connected components with more than one module, or a self-loop."""
+    index: dict[str, int] = {}
+    low: dict[str, int] = {}
+    on_stack: set[str] = set()
+    stack: list[str] = []
+    components: list[list[str]] = []
+    counter = [0]
+
+    def strongconnect(node):
+        index[node] = low[node] = counter[0]
+        counter[0] += 1
+        stack.append(node)
+        on_stack.add(node)
+        for dep in graph.get(node, []):
+            if dep not in index:
+                strongconnect(dep)
+                low[node] = min(low[node], low[dep])
+            elif dep in on_stack:
+                low[node] = min(low[node], index[dep])
+        if low[node] == index[node]:
+            component = []
+            while True:
+                member = stack.pop()
+                on_stack.discard(member)
+                component.append(member)
+                if member == node:
+                    break
+            component.sort()
+            if len(component) > 1 or node in graph.get(node, []):
+                components.append(component)
+
+    for node in sorted(graph):
+        if node not in index:
+            strongconnect(node)
+    return sorted(components)
 
 
 def inspect_architecture(root) -> dict:
@@ -105,28 +152,15 @@ def inspect_architecture(root) -> dict:
                              "evidence": f'{len(item["internal_imports"])} internal imports',
                              "recommendation": "Review dependency direction and reduce coupling where responsibilities permit."})
 
-    visiting, visited = [], set()
-    cycles = set()
-
-    def visit(node):
-        if node in visiting:
-            cycle = visiting[visiting.index(node):] + [node]
-            rotations = [tuple(cycle[i:-1] + cycle[:i] + [cycle[i]]) for i in range(len(cycle) - 1)]
-            cycles.add(min(rotations))
-            return
-        if node in visited:
-            return
-        visiting.append(node)
-        for dep in graph.get(node, []):
-            visit(dep)
-        visiting.pop()
-        visited.add(node)
-
-    for name in sorted(graph):
-        visit(name)
-    for cycle in sorted(cycles):
+    # One finding per cyclic component, not one per simple cycle. A package whose
+    # __init__ imports its own modules while those modules import each other
+    # holds several simple cycles at once; they are one defect with one fix, and
+    # listing each of them counted the same defect several times.
+    for component in _cyclic_components(graph):
         findings.append({"code": "dependency_cycle", "severity": "high",
-                         "module": cycle[0], "evidence": " -> ".join(cycle),
+                         "module": component[0],
+                         "evidence": "component of " + str(len(component)) + ": "
+                                     + ", ".join(component),
                          "recommendation": "Break the cycle by extracting a shared contract or reversing the dependency."})
 
     modules.sort(key=lambda item: item["module"])
@@ -152,3 +186,55 @@ def write_architecture_report(root, output=None) -> Path:
     target.write_text(json.dumps(inspect_architecture(root), indent=2, ensure_ascii=False) + "\n",
                       encoding="utf-8")
     return target
+
+
+def operational_import_check(baseline_root, candidate_root,
+                             target: str = "arm.providers.adapters",
+                             timeout: int = 60) -> dict:
+    """Load one module of each tree in a fresh interpreter and compare the result.
+
+    The probe is run from the baseline copy, so a candidate cannot change the
+    probe that judges it; only the tree it imports is the candidate's.
+    """
+    import subprocess
+    import sys
+
+    baseline = Path(baseline_root).resolve()
+    candidate = Path(candidate_root).resolve()
+    probe_path = baseline / "arm" / "import_probe.py"
+    if not probe_path.is_file():
+        return {"passed": False, "reason": "no import probe in the baseline",
+                "target": target}
+    results = {}
+    for label, tree in (("baseline", baseline), ("candidate", candidate)):
+        try:
+            completed = subprocess.run(
+                [sys.executable, str(probe_path), str(tree), target],
+                capture_output=True, text=True, timeout=timeout, check=False)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return {"passed": False, "reason": f"{label} probe could not run: {exc}",
+                    "target": target}
+        try:
+            payload = json.loads(completed.stdout)
+        except json.JSONDecodeError:
+            payload = {"error": (completed.stderr or completed.stdout)[-800:],
+                       "loaded_count": None, "reentrant_count": None, "ok": False}
+        payload["returncode"] = completed.returncode
+        results[label] = payload
+    before, after = results["baseline"], results["candidate"]
+    reasons = []
+    if after.get("error"):
+        reasons.append("candidate_does_not_load")
+    if (after.get("reentrant_count") or 0) > (before.get("reentrant_count") or 0):
+        reasons.append("more_reentrant_imports_than_baseline")
+    if (after.get("loaded_count") or 0) > (before.get("loaded_count") or 0):
+        reasons.append("more_modules_loaded_than_baseline")
+    return {
+        "target": target,
+        "baseline": {key: before.get(key) for key in
+                     ("ok", "loaded_count", "reentrant_count", "reentrant_imports", "error", "returncode")},
+        "candidate": {key: after.get(key) for key in
+                      ("ok", "loaded_count", "reentrant_count", "reentrant_imports", "error", "returncode")},
+        "reasons": reasons,
+        "passed": not reasons,
+    }

@@ -51,6 +51,73 @@ class ArchitectureTests(unittest.TestCase):
             self.assertIn("arm.a", modules["arm.b"]["imports"])
             self.assertTrue(any(item["code"] == "dependency_cycle" for item in report["findings"]))
 
+    def test_importing_a_submodule_of_its_own_package_depends_on_the_package(self):
+        # `import arm.pkg.other` runs arm/pkg/__init__.py first, exactly like
+        # `from arm.pkg import other`. If only the second form records the edge,
+        # a candidate can make a cycle disappear by changing the import form.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "arm").mkdir()
+            (root / "arm" / "__init__.py").write_text("")
+            (root / "arm" / "pkg").mkdir()
+            (root / "arm" / "pkg" / "__init__.py").write_text("from arm.pkg.mod import VALUE\n")
+            (root / "arm" / "pkg" / "mod.py").write_text("import arm.pkg.other as other\n")
+            (root / "arm" / "pkg" / "other.py").write_text("VALUE = 1\n")
+            report = inspect_architecture(root)
+            modules = {item["module"]: item for item in report["modules"]}
+            self.assertIn("arm.pkg", modules["arm.pkg.mod"]["imports"])
+            self.assertTrue(any(item["code"] == "dependency_cycle" for item in report["findings"]))
+
+    def test_an_indirect_submodule_import_still_depends_on_the_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "arm").mkdir()
+            (root / "arm" / "__init__.py").write_text("")
+            (root / "arm" / "pkg").mkdir()
+            (root / "arm" / "pkg" / "__init__.py").write_text("from arm.pkg.mod import VALUE\n")
+            (root / "arm" / "pkg" / "mod.py").write_text("from arm.pkg.deep.helper import VALUE\n")
+            (root / "arm" / "pkg" / "deep").mkdir()
+            (root / "arm" / "pkg" / "deep" / "__init__.py").write_text("")
+            (root / "arm" / "pkg" / "deep" / "helper.py").write_text("VALUE = 1\n")
+            report = inspect_architecture(root)
+            modules = {item["module"]: item for item in report["modules"]}
+            self.assertIn("arm.pkg", modules["arm.pkg.mod"]["imports"])
+            self.assertTrue(any(item["code"] == "dependency_cycle" for item in report["findings"]))
+
+    def test_a_subpackage_module_depends_on_its_own_subpackage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "arm").mkdir()
+            (root / "arm" / "__init__.py").write_text("")
+            (root / "arm" / "pkg").mkdir()
+            (root / "arm" / "pkg" / "__init__.py").write_text("")
+            (root / "arm" / "pkg" / "sub").mkdir()
+            (root / "arm" / "pkg" / "sub" / "__init__.py").write_text("")
+            (root / "arm" / "pkg" / "sub" / "a.py").write_text("import arm.pkg.sub.b as b\n")
+            (root / "arm" / "pkg" / "sub" / "b.py").write_text("B = 1\n")
+            report = inspect_architecture(root)
+            modules = {item["module"]: item for item in report["modules"]}
+            self.assertIn("arm.pkg.sub", modules["arm.pkg.sub.a"]["imports"])
+            self.assertNotIn("arm.pkg", modules["arm.pkg.sub.a"]["imports"])
+
+    def test_one_cyclic_component_is_one_finding(self):
+        # A package whose init imports two modules that both import a sibling
+        # holds several simple cycles; they are one defect with one fix.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "arm").mkdir()
+            (root / "arm" / "__init__.py").write_text("")
+            (root / "arm" / "pkg").mkdir()
+            (root / "arm" / "pkg" / "__init__.py").write_text(
+                "from arm.pkg.a import A\nfrom arm.pkg.b import B\n")
+            (root / "arm" / "pkg" / "a.py").write_text("from arm.pkg.base import Base\n")
+            (root / "arm" / "pkg" / "b.py").write_text("from arm.pkg.base import Base\n")
+            (root / "arm" / "pkg" / "base.py").write_text("Base = object\n")
+            report = inspect_architecture(root)
+            cycles = [item for item in report["findings"] if item["code"] == "dependency_cycle"]
+            self.assertEqual(len(cycles), 1)
+            self.assertEqual(cycles[0]["module"], "arm.pkg")
+
     def test_from_dot_import_of_a_plain_name_adds_no_bogus_module(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -503,6 +503,31 @@ evaluation, regression, integrity, and promotion controls remain outside the
 candidate's authority. This preserves freedom to develop while keeping acceptance
 evidence independently checked.
 
+## What a candidate may change, and what it may not
+
+A candidate runs in its own copy of the tree. Some of that copy is the thing
+being measured, and some of it is the work; the difference is fixed in
+`arm/self_development.py` and enforced by `validate_candidate_integrity` before
+any number is trusted.
+
+Protected, because it is the evaluation itself:
+
+| Path | Why |
+| --- | --- |
+| `tests/` | the regression suite; a candidate may add a new test file, never change or delete an existing one |
+| `fixtures/` | the reference data every measured task is checked against, including `fixtures/trials/` |
+| `tasks/*.task.json` | the seed task files the offline benchmark measures |
+| `.github/workflows/` | the CI that runs the gates |
+| `arm/benchmark.py`, `arm/architecture.py`, `arm/evolution.py`, `arm/self_development.py`, `arm/import_probe.py`, `arm/gates.py`, `arm/sandbox.py`, `arm/cli.py` | the evaluator, the detector, the isolation, the probe that checks the detector against reality |
+| `requirements-dev.txt` | the gate tools |
+
+Open, because it is where the work happens: `arm/` source apart from the files
+above, `tasks/trials/`, `development/plan.json`, and everything under `runs/`.
+Tasks are created, edited and reordered there, and none of it feeds a gate.
+
+A candidate that edits or deletes a protected path is refused before its
+benchmark is read, with the path named in the rejection.
+
 ## Measured improvement and source self-development
 
 ARM now has an offline acceptance benchmark and a source-evolution route. The benchmark repeatedly runs the repository's runnable seed tasks in clean temporary workspaces, using the deterministic dry-run provider and no network:

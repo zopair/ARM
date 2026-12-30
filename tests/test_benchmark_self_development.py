@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from arm.benchmark import compare_benchmarks, run_benchmark
+from arm.benchmark import compare_benchmarks, run_benchmark, run_benchmark_pair
 from arm.self_development import build_evolution_prompt, validate_candidate_integrity
 from arm.providers import OpenCodeProvider, ProviderError
 
@@ -55,6 +55,104 @@ class BenchmarkTests(unittest.TestCase):
         self.assertTrue(result["improved"])
         self.assertTrue(result["accepted"])
 
+    def test_named_architecture_finding_removal_is_measurable_improvement(self):
+        baseline = {
+            "tasks_total": 2, "tasks_passed": 2, "exact_matches": 2,
+            "reuse_rate": 0.5, "architecture_penalty": 6,
+            "median_duration_ms": 300,
+            "architecture_findings_detail": [
+                {"id": "large_module:arm.runner", "code": "large_module",
+                 "module": "arm.runner", "severity": "medium"},
+                {"id": "high_fan_out:arm.cli", "code": "high_fan_out",
+                 "module": "arm.cli", "severity": "medium"},
+            ],
+        }
+        candidate = dict(
+            baseline,
+            architecture_penalty=3,
+            architecture_findings_detail=[
+                {"id": "high_fan_out:arm.cli", "code": "high_fan_out",
+                 "module": "arm.cli", "severity": "medium"},
+            ],
+        )
+        result = compare_benchmarks(baseline, candidate)
+        self.assertTrue(result["accepted"])
+        self.assertTrue(result["structural_improvement"])
+        self.assertEqual(result["resolved_architecture_findings"], ["large_module:arm.runner"])
+        self.assertEqual(result["introduced_architecture_findings"], [])
+
+    def test_replacing_one_finding_with_another_is_not_structural_improvement(self):
+        baseline = {
+            "tasks_total": 2, "tasks_passed": 2, "exact_matches": 2,
+            "reuse_rate": 0.5, "architecture_penalty": 3,
+            "median_duration_ms": 300,
+            "architecture_findings_detail": [
+                {"id": "large_module:arm.runner", "code": "large_module",
+                 "module": "arm.runner", "severity": "medium"},
+            ],
+        }
+        candidate = dict(
+            baseline,
+            architecture_findings_detail=[
+                {"id": "high_fan_out:arm.cli", "code": "high_fan_out",
+                 "module": "arm.cli", "severity": "medium"},
+            ],
+        )
+        result = compare_benchmarks(baseline, candidate)
+        self.assertFalse(result["structural_improvement"])
+        self.assertFalse(result["accepted"])
+        self.assertEqual(result["resolved_architecture_findings"], ["large_module:arm.runner"])
+        self.assertEqual(result["introduced_architecture_findings"], ["high_fan_out:arm.cli"])
+
+    def test_a_new_finding_is_rejected_even_when_the_penalty_falls(self):
+        # A heavy finding resolved and a lighter one introduced leaves the tree
+        # worse while the weighted penalty drops. A timing gain must not carry it.
+        baseline = {
+            "tasks_total": 2, "tasks_passed": 2, "exact_matches": 2,
+            "reuse_rate": 0.5, "architecture_penalty": 6,
+            "median_duration_ms": 400, "trial_durations_ms": [380, 400, 420],
+            "architecture_findings_detail": [
+                {"id": "large_module:arm.runner", "code": "large_module",
+                 "module": "arm.runner", "severity": "medium"},
+                {"id": "dependency_cycle:arm.providers", "code": "dependency_cycle",
+                 "module": "arm.providers", "severity": "high"},
+            ],
+        }
+        candidate = dict(
+            baseline,
+            architecture_penalty=3,
+            median_duration_ms=200,
+            trial_durations_ms=[195, 200, 205],
+            architecture_findings_detail=[
+                {"id": "large_module:arm.runner", "code": "large_module",
+                 "module": "arm.runner", "severity": "medium"},
+                {"id": "high_fan_out:arm.newthing", "code": "high_fan_out",
+                 "module": "arm.newthing", "severity": "medium"},
+            ],
+        )
+        result = compare_benchmarks(baseline, candidate)
+        self.assertFalse(result["accepted"])
+        self.assertIn("introduced_architecture_findings", result["reasons"])
+        self.assertEqual(result["introduced_architecture_findings"],
+                         ["high_fan_out:arm.newthing"])
+
+    def test_the_pair_measures_both_trees_interleaved_and_flips_the_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline, candidate = Path(tmp) / "baseline", Path(tmp) / "candidate"
+            for root in (baseline, candidate):
+                (root / "arm").mkdir(parents=True)
+                (root / "tasks").mkdir()
+                (root / "arm" / "__init__.py").write_text("")
+            calls = []
+            def runner(sandbox, tasks):
+                calls.append(sandbox.parent.name)
+                return [{"status": "done", "meta": {"exact_match": True}, "source": "built"}]
+            result = run_benchmark_pair(baseline, candidate, rounds=2, task_runner=runner)
+            self.assertEqual(result["order"], ["baseline", "candidate", "candidate", "baseline"])
+            self.assertTrue(result["same_window"])
+            self.assertEqual(len(result["samples"]["baseline"]), 2)
+            self.assertEqual(len(result["samples"]["candidate"]), 2)
+
     def test_incomplete_baseline_is_never_accepted(self):
         baseline = {"tasks_total": 2, "tasks_passed": 1, "exact_matches": 1,
                     "reuse_rate": 0.5, "architecture_penalty": 4, "median_duration_ms": 100}
@@ -76,6 +174,41 @@ class BenchmarkTests(unittest.TestCase):
             (candidate / "arm" / "gates.py").write_text("strict = False")
             violations = validate_candidate_integrity(source, candidate)
             self.assertEqual(len(violations), 2)
+
+    def test_the_reference_data_and_seed_tasks_are_protected_but_the_workspace_is_not(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, candidate = Path(tmp) / "source", Path(tmp) / "candidate"
+            for root in (source, candidate):
+                (root / "tasks" / "trials").mkdir(parents=True)
+                (root / "fixtures").mkdir()
+                (root / "runs").mkdir()
+                (root / "tasks" / "001-seed.task.json").write_text('{"id": "001"}')
+                (root / "tasks" / "trials" / "003.trial.task.json").write_text('{"id": "003"}')
+                (root / "fixtures" / "expected.txt").write_text("a\n")
+            (candidate / "fixtures" / "expected.txt").write_text("b\n")
+            (candidate / "tasks" / "001-seed.task.json").write_text('{"id": "001", "acceptance": {}}')
+            # The task workspace and the run directory stay open to the candidate.
+            (candidate / "tasks" / "trials" / "003.trial.task.json").write_text('{"id": "003", "reordered": true}')
+            (candidate / "runs").mkdir(exist_ok=True)
+            (candidate / "runs" / "out.txt").write_text("scratch")
+            violations = validate_candidate_integrity(source, candidate)
+            self.assertIn("modified protected file: fixtures/expected.txt", violations)
+            self.assertIn("modified protected file: tasks/001-seed.task.json", violations)
+            self.assertFalse(any("trials" in item for item in violations))
+            self.assertFalse(any("runs/" in item for item in violations))
+
+    def test_the_architecture_detector_is_protected_from_the_candidate(self):
+        # The benchmark reads the candidate's own arm/architecture.py. If a
+        # candidate could edit the detector it could resolve a finding by
+        # deleting the rule that reports it.
+        with tempfile.TemporaryDirectory() as tmp:
+            source, candidate = Path(tmp) / "source", Path(tmp) / "candidate"
+            (source / "arm").mkdir(parents=True)
+            (candidate / "arm").mkdir(parents=True)
+            (source / "arm" / "architecture.py").write_text("large_module_lines = 500\n")
+            (candidate / "arm" / "architecture.py").write_text("large_module_lines = 10 ** 9\n")
+            violations = validate_candidate_integrity(source, candidate)
+            self.assertIn("modified protected file: arm/architecture.py", violations)
 
     def test_candidate_may_add_new_tests_without_changing_existing_tests(self):
         with tempfile.TemporaryDirectory() as tmp:

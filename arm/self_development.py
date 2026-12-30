@@ -7,9 +7,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from arm.architecture import inspect_architecture
-from arm.benchmark import compare_benchmarks, run_benchmark
-from arm.evolution import (compare_candidate, create_candidate, promote_candidate,
+from arm.architecture import inspect_architecture, operational_import_check
+from arm.benchmark import compare_benchmarks, run_benchmark, run_benchmark_pair
+from arm.evolution import (clean_env, compare_candidate, create_candidate, promote_candidate,
                            run_regression, write_evaluation)
 from arm.development_plan import build_development_plan, write_development_plan
 
@@ -19,12 +19,10 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
     return "\n".join([
         "You are ARM's source-evolution worker operating inside an isolated candidate checkout.",
         "Inspect the actual repository source, tests, architecture model, and benchmark evidence.",
-        "First inspect the full candidate, then create and own a prioritized development",
-        "backlog with dependencies and verifiable acceptance criteria. Revise and expand it",
-        "as evidence requires; execute the highest-value safe tasks autonomously.",
-        "You may create any helper tools, analyzers, scripts, modules, or test utilities",
-        "needed to execute your plan. Deliver a measurable multi-file change: source under",
-        "arm/ and the test that exercises it under tests/, each one verifiable by running it.",
+        "The backlog you were given is evidence, not an assignment: plan your own work.",
+        "Decide which defect to fix, in which order, and which tools you need; nothing is",
+        "imposed. Deliver a measurable multi-file change: source under arm/ and the test",
+        "that exercises it under tests/, each one verifiable by running it.",
         "Add regression tests for every new behavior.",
         "never edit or delete existing tests or the evaluation/gate implementation.",
         "",
@@ -34,8 +32,9 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
         "- Store your self-authored machine-readable backlog at development/plan.json.",
         "- Tasks require id, title, rationale, priority, dependencies, status, and",
         "  objectively verifiable acceptance criteria. Complete only with evidence.",
-        "- For this proof cycle, identify one concrete missing capability and create",
-        "  one reusable local tool under arm/agent_tools/; there is no fixed tool inventory.",
+        "- The proof also requires one reusable local tool under arm/agent_tools/ that you",
+        "  build because you needed it; there is no fixed tool inventory. That is a",
+        "  requirement of the evidence, not the whole task: a tool alone changes no number.",
         "- Add a NEW test file under tests/ that exercises the tool real behavior.",
         "- Record the new tool and test paths as task evidence on the completed task, as a list,",
         '  for example "evidence": ["arm/agent_tools/<tool>.py", "tests/test_<tool>.py"].',
@@ -72,10 +71,32 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
 
 
 PROTECTED_FILES = {
-    "arm/benchmark.py", "arm/evolution.py", "arm/self_development.py",
-    "arm/providers/opencode.py", "arm/gates.py", "arm/sandbox.py", "arm/cli.py",
-    "requirements-dev.txt",
+    "arm/benchmark.py", "arm/architecture.py", "arm/evolution.py",
+    "arm/self_development.py", "arm/providers/opencode.py", "arm/gates.py",
+    "arm/sandbox.py", "arm/cli.py", "arm/import_probe.py", "requirements-dev.txt",
 }
+
+#: Directories the candidate may not change at all: the acceptance tests, the CI
+#: definition, and the reference fixtures every measured task is checked against.
+PROTECTED_PREFIXES = ("tests/", ".github/workflows/", "fixtures/")
+
+#: The seed task files the offline benchmark measures. They are the evaluation
+#: criteria, not the workspace: `tasks/trials/` and anything the candidate writes
+#: under `runs/` stay editable, because that is where tasks are created, edited
+#: and reordered.
+PROTECTED_TASK_DIR = "tasks/"
+
+
+def is_protected_path(relative: str) -> bool:
+    """Is this repository path part of the evaluation, not of the work?"""
+    relative = relative.as_posix() if isinstance(relative, Path) else str(relative)
+    if relative in PROTECTED_FILES:
+        return True
+    if relative.startswith(PROTECTED_PREFIXES):
+        return True
+    # A seed task sits directly under tasks/; the trials and any task the
+    # candidate writes live deeper and stay open.
+    return relative.startswith(PROTECTED_TASK_DIR) and relative.count("/") == 1
 
 #: Secret shapes that must never reach an archived candidate. The matched text is
 #: never returned: a finding names the file, the line and the kind of secret only.
@@ -92,7 +113,8 @@ _ASSIGNED_SECRET = re.compile(
     r"(?i)\b(?:api[_-]?key|secret|token|password|passwd)\b\s*[:=]\s*[\"'][^\"']{12,}[\"']")
 _PLACEHOLDER = re.compile(
     r"(?i)(example|placeholder|dummy|sample|redacted|xxxx|\*{3,}|<[a-z_]+>)")
-SCAN_SKIP_DIRS = {".git", ".arm", "__pycache__", "reports", "runs", "logs"}
+SCAN_SKIP_DIRS = {".git", ".arm", "__pycache__", "reports", "runs", "logs",
+                  ".venv", "venv", ".tox", "node_modules"}
 BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".pdf", ".zip", ".gz", ".whl", ".ico"}
 
 
@@ -140,7 +162,6 @@ def validate_candidate_integrity(source_root, candidate_root) -> list[str]:
     """Reject edits to the evaluator, safety gates, CI, or pre-existing tests."""
     source, candidate = Path(source_root).resolve(), Path(candidate_root).resolve()
     violations = []
-    protected_prefixes = ("tests/", ".github/workflows/")
     for path in source.rglob("*"):
         if not path.is_file():
             continue
@@ -149,8 +170,7 @@ def validate_candidate_integrity(source_root, candidate_root) -> list[str]:
         if "__pycache__" in path.parts or path.suffix == ".pyc":
             continue
         relative = path.relative_to(source).as_posix()
-        protected = relative in PROTECTED_FILES or relative.startswith(protected_prefixes)
-        if not protected:
+        if not is_protected_path(relative):
             continue
         target = candidate / relative
         if not target.is_file():
@@ -203,17 +223,40 @@ def evaluate_evolution(prepared: dict, version_id, proposal: dict, timeout=180) 
         "candidate": run_regression(candidate, timeout=timeout),
     }
     regression["comparison"] = compare_candidate(regression["baseline"], regression["candidate"])
-    candidate_benchmark = run_benchmark(candidate)
-    benchmark_comparison = compare_benchmarks(baseline_benchmark, candidate_benchmark)
+    # One window, interleaved: the prepare-stage baseline was measured minutes
+    # earlier on the same shared machine, and comparing across that gap reported
+    # drift as a regression. The old numbers stay in the report, marked as not
+    # valid for the comparison.
+    window = run_benchmark_pair(baseline_root, candidate, rounds=3)
+    baseline_benchmark_window, candidate_benchmark = window["baseline"], window["candidate"]
+    benchmark_comparison = compare_benchmarks(baseline_benchmark_window, candidate_benchmark)
+    baseline_benchmark_prepare = dict(baseline_benchmark, valid_for_comparison=False,
+                                      superseded_by="benchmark_window")
+    # A finding that leaves the static graph has not necessarily left the
+    # program: load one module of each tree in a fresh interpreter and compare
+    # what really ran. Claiming a dependency-cycle fix also requires that the
+    # re-entrant import is actually gone, not just that the edge changed shape.
+    operational = operational_import_check(baseline_root, candidate)
+    claims_cycle_fix = any(str(item).startswith("dependency_cycle")
+                           for item in benchmark_comparison.get("resolved_architecture_findings", []))
+    cycle_proven = (not claims_cycle_fix
+                    or (operational.get("candidate") or {}).get("reentrant_count") == 0)
+    operational_ok = operational["passed"] and cycle_proven
     accepted = (not integrity_violations and not secret_findings and agent_execution["passed"]
-                and regression["comparison"]["accepted"] and benchmark_comparison["accepted"])
+                and regression["comparison"]["accepted"] and benchmark_comparison["accepted"]
+                and operational_ok)
     result = {
         "baseline_architecture": prepared["baseline_architecture"],
         "candidate_architecture": inspect_architecture(candidate),
-        "baseline_benchmark": baseline_benchmark,
+        "baseline_benchmark": baseline_benchmark_window,
+        "baseline_benchmark_prepare": baseline_benchmark_prepare,
+        "benchmark_window": {"rounds": window["rounds"], "order": window["order"],
+                             "samples_ms": window["samples"], "same_window": True},
         "candidate_benchmark": candidate_benchmark,
         "regression": regression,
         "benchmark_comparison": benchmark_comparison,
+        "operational": operational,
+        "operational_cycle_proven": cycle_proven,
         "proposal": proposal,
         "agent_execution": agent_execution,
         "development_plan": {"seed": seed_plan, "path": prepared["plan_path"],
@@ -238,6 +281,8 @@ def evaluate_evolution(prepared: dict, version_id, proposal: dict, timeout=180) 
             + ([] if agent_execution["passed"] else ["autonomous_plan_tool_and_test_execution_not_proven"])
             + agent_execution.get("failures", [])
             + regression["comparison"]["reasons"] + benchmark_comparison["reasons"]
+            + ([] if operational["passed"] else operational["reasons"])
+            + ([] if cycle_proven else ["dependency_cycle_not_resolved_operationally"])
         )
     write_evaluation(root, result, root / "reports" / f"self-improvement-{version_id}.json")
     return result
@@ -337,7 +382,7 @@ def _run_agent_test(candidate_root, relative, timeout=120) -> dict:
     try:
         completed = subprocess.run([sys.executable, "-m", "unittest", module],
                                    cwd=str(candidate_root), capture_output=True, text=True,
-                                   timeout=timeout)
+                                   timeout=timeout, env=clean_env(candidate_root))
     except (OSError, subprocess.SubprocessError) as exc:
         return {"module": module, "passed": False, "returncode": None,
                 "tests_run": 0, "reason": f"could not run: {exc}"}
@@ -373,7 +418,8 @@ def tree_fingerprint(root) -> dict:
         if not path.is_file():
             continue
         relative = path.relative_to(root)
-        if any(part in {".git", "__pycache__"} for part in relative.parts):
+        if any(part in {".git", "__pycache__", ".venv", "venv", "node_modules"}
+                       for part in relative.parts):
             continue
         if path.suffix == ".pyc":
             continue

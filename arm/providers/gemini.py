@@ -28,7 +28,7 @@ import urllib.error
 import urllib.request
 
 from arm.providers.base import PLAN_STEPS, BuildResult, Provider, ProviderError
-from arm.providers.toolcode import task_brief, validate_tool  # noqa: F401  (re-exported)
+from arm.providers.toolcode import parse_answer, task_brief, validate_tool  # noqa: F401
 
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
@@ -163,26 +163,7 @@ def _strip_fence(text: str) -> str:
 
 def parse_tool_answer(answer: str) -> dict:
     """Turn the model's text into {"path", "name", "contents"}; refuse anything else."""
-    text = _strip_fence((answer or "").strip())
-    if not text:
-        raise ProviderError("the model returned an empty answer")
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError:
-        start, end = text.find("{"), text.rfind("}")
-        if start < 0 or end <= start:
-            raise ProviderError(
-                "the model's answer is not a JSON object with path and contents"
-            ) from None
-        try:
-            data = json.loads(text[start:end + 1])
-        except json.JSONDecodeError as exc:
-            raise ProviderError(
-                f"the model's answer is not valid JSON: {exc.msg} (line {exc.lineno})"
-            ) from exc
-    if not isinstance(data, dict):
-        raise ProviderError("the model's answer is not a JSON object with path and contents")
-    return validate_tool(data)
+    return parse_answer(answer)
 
 
 def _answer_text(body: str) -> str:

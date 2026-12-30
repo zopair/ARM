@@ -1,5 +1,11 @@
 __pycache__/
 *.pyc
-logs/*.jsonl
+
+# Per-run scratch: the task output, the candidate tools and the gap report of one
+# run. Written at run time, never evidence, never tracked.
 runs/
-reports/
+
+# The attempt log is evidence: every number in reports/attempts.md traces back to
+# a line of it, so it is tracked. Any other *.jsonl under logs/ is scratch.
+logs/*.jsonl
+!logs/attempts.jsonl

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -9,16 +10,26 @@ import time
 from pathlib import Path
 
 
-IGNORED_DIRS = {".git", ".arm", "__pycache__", ".pytest_cache", ".mypy_cache"}
+IGNORED_DIRS = {".git", ".arm", "__pycache__", ".pytest_cache", ".mypy_cache",
+                ".venv", "venv", ".tox", "node_modules"}
 
 
 def _ignore(directory, names):
+    """What a candidate copy leaves behind: runtime state, never tracked evidence.
+
+    ``logs/attempts.jsonl`` is tracked evidence and a baseline test reads it, so
+    dropping the whole ``logs`` directory made that test fail in every candidate
+    for a reason that had nothing to do with the candidate. Only the untracked
+    ``*.jsonl`` scratch under ``logs/`` is dropped.
+    """
     ignored = []
     for name in names:
         path = Path(directory) / name
-        if name in IGNORED_DIRS or name == "attempts.jsonl" or name.endswith(".pyc"):
+        if name in IGNORED_DIRS or name.endswith(".pyc"):
             ignored.append(name)
         elif path.is_dir() and name == "logs":
+            continue
+        elif name.endswith(".jsonl") and name != "attempts.jsonl":
             ignored.append(name)
     return ignored
 
@@ -46,13 +57,27 @@ def create_candidate(source_root, candidate_path) -> Path:
     return target
 
 
+def clean_env(root) -> dict:
+    """The environment a tree's own tests run in: its own imports, nothing inherited.
+
+    A subprocess that inherits ``PYTHONPATH`` can import the other tree's modules
+    while its working directory says otherwise, which makes a candidate's suite
+    pass or fail on the baseline's code.
+    """
+    env = {key: value for key, value in os.environ.items()
+           if key not in {"PYTHONPATH", "PYTHONHOME"}}
+    env["PYTHONPATH"] = str(Path(root).resolve())
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
+
+
 def run_regression(root, command=None, timeout=180) -> dict:
     root = Path(root).resolve()
     command = command or [sys.executable, "-m", "unittest", "discover", "-s", "tests"]
     started = time.perf_counter()
     try:
         completed = subprocess.run(command, cwd=root, capture_output=True, text=True,
-                                   timeout=timeout, check=False)
+                                   timeout=timeout, check=False, env=clean_env(root))
         returncode = completed.returncode
         output = (completed.stdout or "") + (completed.stderr or "")
     except subprocess.TimeoutExpired as exc:
@@ -60,7 +85,8 @@ def run_regression(root, command=None, timeout=180) -> dict:
         output = str(exc)
     duration = round((time.perf_counter() - started) * 1000, 2)
     return {"passed": returncode == 0, "returncode": returncode,
-            "duration_ms": duration, "output": output[-12000:], "command": command}
+            "duration_ms": duration, "output": output[-12000:], "command": command,
+            "root": str(root)}
 
 
 def compare_candidate(baseline: dict, candidate: dict, slowdown_tolerance: float = 0.10) -> dict:

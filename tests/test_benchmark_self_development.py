@@ -154,6 +154,25 @@ class BenchmarkTests(unittest.TestCase):
             self.assertEqual(result["results"][0]["reason"],
                              "archive does not match its record")
 
+    def test_a_version_pins_to_a_tag_and_materialises_from_git_alone(self):
+        import subprocess
+        from arm import versions as version_log
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "root"
+            (root / ".arm" / "versions" / "v1").mkdir(parents=True)
+            (root / ".arm" / "versions" / "v1" / "arm.py").write_text("x = 1\n")
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            version_log.record(root, {"id": "v1"})
+            pinned = version_log.pin(root, "v1")
+            self.assertFalse(pinned["already_pinned"])
+            # the pin is idempotent and never rewritten
+            self.assertTrue(version_log.pin(root, "v1")["already_pinned"])
+            target = Path(tmp) / "from-git"
+            result = version_log.materialise(root, "v1", target)
+            self.assertEqual((target / "arm.py").read_text(), "x = 1\n")
+            self.assertEqual(result["fingerprint"]["files"], 1)
+            self.assertTrue(version_log.verify(root)["passed"])
+
     def test_a_version_restores_into_a_new_directory_and_matches_its_record(self):
         from arm import versions as version_log
         with tempfile.TemporaryDirectory() as tmp:
@@ -231,6 +250,40 @@ class BenchmarkTests(unittest.TestCase):
             self.assertIn("modified protected file: tasks/001-seed.task.json", violations)
             self.assertFalse(any("trials" in item for item in violations))
             self.assertFalse(any("runs/" in item for item in violations))
+
+    def test_a_new_file_inside_a_protected_path_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, candidate = Path(tmp) / "source", Path(tmp) / "candidate"
+            for root in (source, candidate):
+                (root / "tests").mkdir(parents=True)
+                (root / "fixtures").mkdir()
+                (root / "tasks").mkdir()
+                (root / ".github" / "workflows").mkdir(parents=True)
+                (root / "tests" / "test_existing.py").write_text("assert True\n")
+                (root / "fixtures" / "data.txt").write_text("a\n")
+                (root / "tasks" / "001-seed.task.json").write_text("{}")
+                (root / ".github" / "workflows" / "tests.yml").write_text("name: tests\n")
+            # a new development test is allowed, everything else under a protected
+            # path is not
+            (candidate / "tests" / "test_new_development.py").write_text("assert True\n")
+            (candidate / "fixtures" / "extra.txt").write_text("b\n")
+            (candidate / "tasks" / "002-extra.task.json").write_text("{}")
+            (candidate / ".github" / "workflows" / "extra.yml").write_text("name: extra\n")
+            violations = validate_candidate_integrity(source, candidate)
+            self.assertIn("added protected file: fixtures/extra.txt", violations)
+            self.assertIn("added protected file: tasks/002-extra.task.json", violations)
+            self.assertIn("added protected file: .github/workflows/extra.yml", violations)
+            self.assertFalse(any("test_new_development" in item for item in violations))
+
+    def test_a_deleted_protected_file_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, candidate = Path(tmp) / "source", Path(tmp) / "candidate"
+            for root in (source, candidate):
+                (root / "fixtures").mkdir(parents=True)
+                (root / "fixtures" / "expected.txt").write_text("a\n")
+            (candidate / "fixtures" / "expected.txt").unlink()
+            self.assertIn("deleted protected file: fixtures/expected.txt",
+                          validate_candidate_integrity(source, candidate))
 
     def test_the_measurement_stays_protected_though_the_analyser_may_be_improved(self):
         # The analyser is deliberately open: a candidate may improve it. What it

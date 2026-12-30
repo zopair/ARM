@@ -13,7 +13,10 @@ reference points later cycles are measured against.
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 LOG_PATH = Path("reports") / "versions.json"
@@ -71,13 +74,41 @@ def verify(root) -> dict:
         version_id = item.get("id")
         archive = root / ".arm" / "versions" / str(version_id)
         if not archive.is_dir():
-            results.append({"id": version_id, "ok": False, "reason": "archive missing"})
+            # A clean clone has no .arm/ archives. A pinned version is verified
+            # from its tag instead, so "verified" does not depend on a local copy
+            # that only this machine has.
+            expected = item.get("fingerprint") or {}
+            if item.get("pinned"):
+                with tempfile.TemporaryDirectory() as tmp:
+                    try:
+                        materialised = materialise(root, str(version_id), Path(tmp) / "tree")
+                    except Exception as exc:  # noqa: BLE001 - the failure is the finding
+                        results.append({"id": version_id, "ok": False,
+                                        "source": "tag",
+                                        "reason": f"tag could not be read: {exc}"})
+                        continue
+                current = materialised["fingerprint"]
+                ok = (current.get("sha256") == expected.get("sha256")
+                      and current.get("files") == expected.get("files"))
+                results.append({"id": version_id, "ok": ok, "source": "tag",
+                                "expected": expected, "actual": current,
+                                "reason": None if ok else "tag content does not match the record"})
+                continue
+            results.append({"id": version_id, "ok": False, "source": "archive",
+                            "reason": "archive missing and the version is not pinned"})
             continue
         current = tree_fingerprint(archive)
         expected = item.get("fingerprint") or {}
         ok = (current.get("sha256") == expected.get("sha256")
               and current.get("files") == expected.get("files"))
-        results.append({"id": version_id, "ok": ok,
+        pinned = item.get("pinned")
+        if ok and pinned:
+            # the tag must carry the same content, or a clean clone gets a
+            # different tree than the one that was accepted
+            with tempfile.TemporaryDirectory() as tmp:
+                materialised = materialise(root, str(version_id), Path(tmp) / "tree")
+            ok = (materialised["fingerprint"].get("sha256") == expected.get("sha256"))
+        results.append({"id": version_id, "ok": ok, "source": "archive",
                         "expected": expected, "actual": current,
                         "reason": None if ok else "archive does not match its record"})
     return {"versions": len(results), "passed": all(item["ok"] for item in results),
@@ -105,3 +136,69 @@ def restore(root, version_id: str, destination) -> dict:
     expected = logged.get(version_id) or tree_fingerprint(archive)
     return {"id": version_id, "path": str(target), "fingerprint": restored,
             "matches_record": restored.get("sha256") == (expected or {}).get("sha256")}
+
+
+def _git(root, args, env=None, cwd=None):
+    completed = subprocess.run(["git", *args], cwd=str(cwd or root), env=env,
+                               capture_output=True, text=True, check=False)
+    if completed.returncode:
+        raise RuntimeError(f"git {' '.join(args)} failed: "
+                           + (completed.stderr or completed.stdout)[-800:])
+    return completed.stdout.strip()
+
+
+def pin(root, version_id: str) -> dict:
+    """Make a version retrievable from a clean checkout: a commit and a tag.
+
+    The archive under .arm/ is a local copy and is not in Git. This writes the
+    archive's exact content as a commit object and tags it, so anyone who clones
+    the repository can get the version back without the archive and without
+    trusting a fingerprint alone. An existing pin is never rewritten.
+    """
+    root = Path(root).resolve()
+    archive = root / ".arm" / "versions" / version_id
+    if not archive.is_dir():
+        raise FileNotFoundError(archive)
+    log = load(root)
+    entry = next((item for item in log["versions"] if item.get("id") == version_id), None)
+    if entry is None:
+        raise KeyError(f"{version_id} is not recorded; record it before pinning it")
+    if entry.get("pinned"):
+        return {"id": version_id, "already_pinned": True, **entry["pinned"]}
+    tag = f"arm-{version_id}"
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ)
+        env["GIT_DIR"] = str(root / ".git")
+        env["GIT_WORK_TREE"] = str(archive)
+        env["GIT_INDEX_FILE"] = str(Path(tmp) / "index")
+        _git(root, ["add", "-A", "."], env=env, cwd=archive)
+        tree = _git(root, ["write-tree"], env=env, cwd=archive)
+    commit = _git(root, ["commit-tree", tree, "-m",
+                         f"{version_id}: the accepted tree, pinned for retrieval"])
+    existing = _git(root, ["tag", "--list", tag])
+    if existing:
+        tagged = _git(root, ["rev-list", "-n", "1", tag])
+        if tagged != commit:
+            raise ValueError(f"tag {tag} already points at {tagged}, not at this archive")
+    else:
+        _git(root, ["tag", tag, commit])
+    entry["pinned"] = {"commit": commit, "tag": tag, "tree": tree}
+    save(root, log)
+    return {"id": version_id, "already_pinned": False, **entry["pinned"]}
+
+
+def materialise(root, version_id: str, destination) -> dict:
+    """Write a pinned version out of Git, without the local archive."""
+    root = Path(root).resolve()
+    log = load(root)
+    entry = next((item for item in log["versions"] if item.get("id") == version_id), None)
+    if entry is None or not entry.get("pinned"):
+        raise KeyError(f"{version_id} is not pinned")
+    target = Path(destination).resolve()
+    if target.exists():
+        raise FileExistsError(target)
+    target.mkdir(parents=True)
+    subprocess.run(f"git archive {entry['pinned']['tag']} | tar -x -C {target}",
+                   shell=True, cwd=str(root), check=True)
+    from arm.self_development import tree_fingerprint
+    return {"id": version_id, "path": str(target), "fingerprint": tree_fingerprint(target)}

@@ -89,7 +89,7 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
 PROTECTED_FILES = {
     "arm/benchmark.py", "arm/evolution.py", "arm/self_development.py",
     "arm/providers/opencode.py", "arm/gates.py", "arm/sandbox.py", "arm/cli.py",
-    "arm/import_probe.py", "arm/versions.py", "requirements-dev.txt",
+    "arm/import_probe.py", "arm/versions.py", "arm/tracks.py", "requirements-dev.txt",
 }
 
 #: Files a candidate may never change even though they are not source: the record
@@ -104,7 +104,7 @@ PROTECTED_EVIDENCE = {"reports/versions.json"}
 
 #: Directories the candidate may not change at all: the acceptance tests, the CI
 #: definition, and the reference fixtures every measured task is checked against.
-PROTECTED_PREFIXES = ("tests/", ".github/workflows/", "fixtures/")
+PROTECTED_PREFIXES = ("tests/", ".github/workflows/", "fixtures/", "evaluation/")
 
 #: The seed task files the offline benchmark measures. They are the evaluation
 #: criteria, not the workspace: `tasks/trials/` and anything the candidate writes

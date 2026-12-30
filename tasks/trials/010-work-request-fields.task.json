@@ -1,5 +1,6 @@
 {
   "id": "010-work-request-fields",
+  "type": "extract",
   "command": "Read the three work-request posts and pull out the budget, the deadline, the skills asked for and the contact into one table, so the leads can be sorted and answered.",
   "acceptance": {
     "input": {"path": "fixtures/trials/010-work-request-fields/posts.txt", "format": "text/plain"},

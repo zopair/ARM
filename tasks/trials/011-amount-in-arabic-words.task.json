@@ -1,5 +1,6 @@
 {
   "id": "011-amount-in-arabic-words",
+  "type": "generate",
   "command": "Write each invoice amount in Arabic words the way the Arabic invoice file prints the total, so the client can read the figure in words as well as in digits.",
   "acceptance": {
     "input": {"path": "fixtures/trials/011-amount-in-arabic-words/amounts.txt", "format": "text/plain"},

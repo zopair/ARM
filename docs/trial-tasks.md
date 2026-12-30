@@ -58,3 +58,5 @@ python -m arm run-all tasks/trials
 ```
 
 Each task that finds nothing in the library builds its tool, tests it against the expected output in isolation, and promotes it only on a byte-for-byte match. The library index ends up with ten entries, one per capability above.
+
+Every run writes an attempt record: the task type, the capability, the acceptance criteria and their result, the tool and its source, the duration, the model calls, the gates, the attempt number and, on a failure, the blocker, its cause and the remedy. `python -m arm report` prints one table over all twelve tasks and writes it to `reports/attempts.md`; until the provider is wired, the ten below show `not run yet`. The record format is documented in the README.

@@ -1,5 +1,6 @@
 {
   "id": "001-dedupe-supplier-emails",
+  "type": "dedupe",
   "command": "Remove duplicate supplier email addresses from the list, ignoring case, and keep the first occurrence of each address.",
   "acceptance": {
     "input": {"path": "fixtures/suppliers.txt", "format": "text/plain"},

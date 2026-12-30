@@ -1,5 +1,6 @@
 {
   "id": "006-url-reachability-report",
+  "type": "classify",
   "command": "Check the client's list of website addresses against the probe log recorded from it and produce a reachability report, one row per distinct address, the broken ones first.",
   "acceptance": {
     "input": {"path": "fixtures/trials/006-url-reachability/urls-and-probes.txt", "format": "text/plain"},

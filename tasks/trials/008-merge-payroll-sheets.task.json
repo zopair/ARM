@@ -1,5 +1,6 @@
 {
   "id": "008-merge-payroll-sheets",
+  "type": "merge",
   "command": "Merge the rates, attendance and advances sheets of the November payroll run into one statement, one row per employee, with the gross, the advances taken and the net to pay.",
   "acceptance": {
     "input": {"path": "fixtures/trials/008-payroll-merge/three-sheets.txt", "format": "text/plain"},

@@ -1,5 +1,6 @@
 {
   "id": "003-collect-supplier-records-from-directory",
+  "type": "extract",
   "command": "From the saved copy of the public industrial-directory page, collect every supplier into one table with the columns name, city, activity, website and phone, in the order the rows appear on the page.",
   "acceptance": {
     "input": {"path": "fixtures/trials/003-directory-to-table/directory.html", "format": "text/html"},

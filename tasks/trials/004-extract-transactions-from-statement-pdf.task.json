@@ -1,5 +1,6 @@
 {
   "id": "004-extract-transactions-from-statement-pdf",
+  "type": "extract",
   "command": "From the text layer of the supplier statement PDF, extract every transaction into a table with the columns date, description and amount, with a debit written positive and a credit written negative.",
   "acceptance": {
     "input": {"path": "fixtures/trials/004-statement-table-from-pdf/statement.txt", "format": "text/plain"},

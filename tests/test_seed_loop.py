@@ -8,7 +8,7 @@ import unittest
 
 from arm.library import Library
 from arm.runner import run_all, run_task
-from tests.helpers import REPO, make_root
+from tests.helpers import make_root
 
 TASK_ONE = "tasks/001-dedupe-supplier-emails.task.json"
 TASK_TWO = "tasks/002-dedupe-visited-urls.task.json"

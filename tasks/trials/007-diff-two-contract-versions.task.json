@@ -1,5 +1,6 @@
 {
   "id": "007-diff-two-contract-versions",
+  "type": "compare",
   "command": "Show what changed between version 1 and version 2 of the operating contract as a unified diff, so the new article can be reviewed before it is signed.",
   "acceptance": {
     "input": {"path": "fixtures/trials/007-contract-diff/contract-two-versions.txt", "format": "text/plain"},

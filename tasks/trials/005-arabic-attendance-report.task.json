@@ -1,5 +1,6 @@
 {
   "id": "005-arabic-attendance-report",
+  "type": "format",
   "command": "Turn the Arabic attendance export of the payroll workbook into the printed attendance report the client receives, one line per employee and a total line at the end.",
   "acceptance": {
     "input": {"path": "fixtures/trials/005-arabic-attendance-report/attendance-export.csv", "format": "text/csv"},

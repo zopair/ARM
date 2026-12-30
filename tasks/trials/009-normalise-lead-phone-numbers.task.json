@@ -1,5 +1,6 @@
 {
   "id": "009-normalise-lead-phone-numbers",
+  "type": "normalise",
   "command": "Normalise the phone numbers collected from the lead posts into one form, +20 followed by ten digits, and mark the ones that repeat and the ones that are not Egyptian mobiles.",
   "acceptance": {
     "input": {"path": "fixtures/trials/009-phone-numbers/numbers.txt", "format": "text/plain"},

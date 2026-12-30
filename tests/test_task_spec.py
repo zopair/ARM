@@ -1,9 +1,8 @@
 import json
 import unittest
-from pathlib import Path
 
 from arm.task import Task, TaskSpecError
-from tests.helpers import REPO, make_root
+from tests.helpers import make_root
 
 
 class TaskSpecTests(unittest.TestCase):

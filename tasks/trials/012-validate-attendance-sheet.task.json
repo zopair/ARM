@@ -1,5 +1,6 @@
 {
   "id": "012-validate-attendance-sheet",
+  "type": "validate",
   "command": "Check the raw attendance sheet before it goes to the client and list every row that breaks the rules, so nothing wrong reaches the payroll statement.",
   "acceptance": {
     "input": {"path": "fixtures/trials/012-attendance-validation/attendance-raw.csv", "format": "text/csv"},

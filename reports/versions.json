@@ -147,6 +147,59 @@
         "files": 151,
         "sha256": "c508cab16a1a7978526995fa4fcceabdb62c5b3e9854bed3aa3299517583cfc2"
       }
+    },
+    {
+      "id": "gen6-2026-12-30",
+      "commit": null,
+      "branch": "produced by the CI cycle on feat/gen6-2026-12-30 (aa53152) and archived from the run artifact",
+      "accepted_at": "2026-12-30T19:31:00+02:00",
+      "baseline": "gen5-2026-12-30",
+      "capability": "audit and reduce provider-module coupling",
+      "change": "arm/providers/registry_provider.py split into arm/providers/rotation_call.py and arm/providers/tool_requests.py, with a new tool arm/agent_tools/provider_dependency_audit.py",
+      "acceptance": {
+        "architecture_penalty": [
+          3,
+          2
+        ],
+        "architecture_findings": [
+          3,
+          2
+        ],
+        "resolved_findings": [
+          "high_fan_out:arm.providers.registry_provider"
+        ],
+        "introduced_findings": [],
+        "operational_leaf_import": {
+          "loaded": [
+            4,
+            4
+          ],
+          "reentrant": [
+            0,
+            0
+          ]
+        },
+        "regression_tests": [
+          256,
+          269
+        ],
+        "regression_exit_codes": [
+          0,
+          0
+        ],
+        "decision": "accepted",
+        "ci_run": "https://github.com/zopair/ARM/actions/runs/52800664247",
+        "plan": {
+          "tasks": 4,
+          "completed": 2,
+          "cancelled_with_reason": 2
+        }
+      },
+      "archive": ".arm/versions/gen6-2026-12-30",
+      "fingerprint": {
+        "files": 156,
+        "sha256": "d4159c394ac128a64c12d03b2dab5d71d428db8b954e6d41caaab11175a38cd2"
+      }
     }
   ]
 }

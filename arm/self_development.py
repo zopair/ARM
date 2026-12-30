@@ -121,7 +121,8 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
         "benchmark_comparison": benchmark_comparison,
         "proposal": proposal,
         "development_plan": {"seed": seed_plan, "path": str(plan_path),
-                             "agent_plan_exists": (candidate / "development" / "plan.json").is_file()},
+                             "agent_plan_exists": (candidate / "development" / "plan.json").is_file(),
+                             "agent_plan_modified": _agent_plan_modified(candidate, seed_plan)},
         "created_tools": sorted(path.relative_to(candidate).as_posix()
                                 for path in (candidate / "arm").rglob("*.py")
                                 if "agent_tools" in path.parts and path.is_file()),

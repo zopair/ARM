@@ -43,6 +43,33 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
     ])
 
 
+PROTECTED_FILES = {
+    "arm/benchmark.py", "arm/evolution.py", "arm/self_development.py",
+    "arm/providers/opencode.py", "arm/gates.py", "arm/sandbox.py", "arm/cli.py",
+    "requirements-dev.txt",
+}
+
+
+def validate_candidate_integrity(source_root, candidate_root) -> list[str]:
+    """Reject edits to the evaluator, safety gates, CI, or pre-existing tests."""
+    source, candidate = Path(source_root).resolve(), Path(candidate_root).resolve()
+    violations = []
+    protected_prefixes = ("tests/", ".github/workflows/")
+    for path in source.rglob("*"):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(source).as_posix()
+        protected = relative in PROTECTED_FILES or relative.startswith(protected_prefixes)
+        if not protected:
+            continue
+        target = candidate / relative
+        if not target.is_file():
+            violations.append(f"deleted protected file: {relative}")
+        elif path.read_bytes() != target.read_bytes():
+            violations.append(f"modified protected file: {relative}")
+    return violations
+
+
 def self_improve(root, candidate_path, version_id, provider, timeout=180) -> dict:
     """Run one full source-evolution cycle; archive only measured improvements."""
     root = Path(root).resolve()
@@ -54,6 +81,7 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180) -> dic
     if not hasattr(provider, "evolve_architecture"):
         raise RuntimeError(f"provider {provider.name} cannot evolve ARM source")
     proposal = provider.evolve_architecture(candidate, prompt)
+    integrity_violations = validate_candidate_integrity(root, candidate)
     regression = {
         "baseline": run_regression(root, timeout=timeout),
         "candidate": run_regression(candidate, timeout=timeout),
@@ -61,7 +89,8 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180) -> dic
     regression["comparison"] = compare_candidate(regression["baseline"], regression["candidate"])
     candidate_benchmark = run_benchmark(candidate)
     benchmark_comparison = compare_benchmarks(baseline_benchmark, candidate_benchmark)
-    accepted = regression["comparison"]["accepted"] and benchmark_comparison["accepted"]
+    accepted = (not integrity_violations and regression["comparison"]["accepted"]
+                and benchmark_comparison["accepted"])
     result = {
         "baseline_architecture": baseline_architecture,
         "candidate_architecture": inspect_architecture(candidate),
@@ -70,13 +99,15 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180) -> dic
         "regression": regression,
         "benchmark_comparison": benchmark_comparison,
         "proposal": proposal,
+        "integrity": {"passed": not integrity_violations, "violations": integrity_violations},
         "accepted": accepted,
     }
     if accepted:
         result["archive"] = promote_candidate(root, candidate, version_id)
     else:
         result["rejection_reasons"] = (
-            regression["comparison"]["reasons"] + benchmark_comparison["reasons"]
+            (["protected_file_modified"] if integrity_violations else [])
+            + regression["comparison"]["reasons"] + benchmark_comparison["reasons"]
         )
     write_evaluation(root, result, root / "reports" / f"self-improvement-{version_id}.json")
     return result

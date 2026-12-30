@@ -309,6 +309,40 @@ def write_architecture_report(root, output=None) -> Path:
     return target
 
 
+def reference_evaluation_summary(baseline_root, tree, rules: dict, timeout: int = 120) -> dict:
+    """The classification and the penalties, computed by the baseline's own code.
+
+    ``evaluation_summary`` is only trustworthy when it is the evaluator's copy that
+    runs it. A candidate that edits its own analyser, or its own idea of which
+    paths are protected, cannot change this: the code and the rules are the
+    baseline's, and only the tree under test is the candidate's.
+    """
+    import subprocess
+    import sys
+
+    baseline = Path(baseline_root).resolve()
+    payload = {"protected_files": sorted(rules.get("protected_files", set())),
+               "protected_prefixes": list(rules.get("protected_prefixes", ())),
+               "protected_evidence": sorted(rules.get("protected_evidence", set()))}
+    script = (
+        "import json, sys\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "from arm.architecture import inspect_architecture, evaluation_summary, protection_rules\n"
+        "spec = json.loads(sys.argv[3])\n"
+        "rules = protection_rules(spec['protected_files'], spec['protected_prefixes'],\n"
+        "                         spec['protected_evidence'])\n"
+        "print(json.dumps(evaluation_summary(inspect_architecture(sys.argv[2]), rules)))\n"
+    )
+    completed = subprocess.run([sys.executable, "-c", script, str(baseline),
+                                str(Path(tree).resolve()), json.dumps(payload)],
+                               capture_output=True, text=True, timeout=timeout, check=False,
+                               cwd=str(baseline))
+    if completed.returncode:
+        raise RuntimeError("reference evaluation failed: "
+                           + (completed.stderr or completed.stdout)[-2000:])
+    return json.loads(completed.stdout)
+
+
 def operational_import_check(baseline_root, candidate_root,
                              target: str = "arm.providers.adapters",
                              timeout: int = 60) -> dict:

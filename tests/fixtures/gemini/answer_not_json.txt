@@ -1,0 +1,4 @@
+Here is the tool you asked for:
+
+def run(text, params=None):
+    return text

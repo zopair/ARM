@@ -1,0 +1,1 @@
+{"path": "broken.py", "contents": "def run(text, params=None)\n    return {\"output\": text}\n"}

@@ -1,0 +1,24 @@
+{
+  "id": "010-work-request-fields",
+  "type": "extract",
+  "command": "Read the three work-request posts and pull out the budget, the deadline, the skills asked for and the contact into one table, so the leads can be sorted and answered.",
+  "acceptance": {
+    "input": {"path": "fixtures/trials/010-work-request-fields/posts.txt", "format": "text/plain"},
+    "output": {"path": "work-requests.csv", "format": "text/csv"},
+    "expected": {"path": "fixtures/trials/010-work-request-fields/posts.expected.csv"},
+    "success": [
+      "the file starts with the header line post,budget_egp,deadline_days,skills,contact",
+      "there is one row per post, numbered from 1 in the order the posts appear",
+      "budget_egp is the first number written next to جنيه or EGP, before it or after it, with separators removed; it is empty when the post names no such number",
+      "deadline_days is the first number followed by يوم or أيام, the word أسبوعين means 14, and a number followed by أسبوع is that number times 7; it is empty when the post names no deadline",
+      "skills are the words Excel, Word, PDF, Python and Shopify where they appear in the post, in the order they first appear, joined with a vertical bar",
+      "contact is the first email address in the post, or failing that the first phone number of 10 to 13 digits written with digits only",
+      "Arabic-Indic digits are read as ASCII, an empty field stays empty rather than being filled with a dash, and the file ends with one newline"
+    ]
+  },
+  "need": {
+    "capability": "extract structured fields from a work request post",
+    "keywords": ["post", "lead", "extract", "fields", "budget", "deadline", "skills", "contact", "arabic"],
+    "params": {"currency_words": ["جنيه", "EGP"], "skill_vocabulary": ["Excel", "Word", "PDF", "Python", "Shopify"], "two_weeks_word": "أسبوعين"}
+  }
+}

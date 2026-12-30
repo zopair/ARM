@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "objective": "Autonomously improve ARM through evidence-led planning, structural refactoring, tool creation, and verified execution.",
+  "baseline": {
+    "tasks_passed": 2,
+    "tasks_total": 2,
+    "architecture_penalty": 6,
+    "median_duration_ms": 549.1
+  },
+  "tasks": [
+    {
+      "id": "SRC-001",
+      "title": "Split arm.sources into cohesive core and adapter modules",
+      "target_finding": {
+        "id": "large_module:arm.sources",
+        "code": "large_module",
+        "module": "arm.sources",
+        "baseline_evidence": "552 source lines"
+      },
+      "rationale": "arm.sources is 552 lines and mixes transport/data helpers, three vendor adapters, and multi-source orchestration. Splitting along those already-present responsibilities removes the large_module finding while keeping arm.sources as the public facade.",
+      "priority": "high",
+      "dependencies": [],
+      "status": "completed",
+      "acceptance_criteria": [
+        "Move shared types, transport, normalisation and status helpers into arm/source_core.py with zero internal imports.",
+        "Move GitHub, PyPI and Hugging Face adapters into arm/source_adapters.py with one internal import (arm.source_core).",
+        "Keep arm/sources.py as the public facade re-exporting every public name callers previously imported, and keep SourceSearch there.",
+        "The static architecture report no longer contains large_module:arm.sources and contains no new large_module or high_fan_out finding for arm.source_core, arm.source_adapters or arm.sources.",
+        "tests/test_sources_split.py passes and all existing regression tests remain unchanged and passing."
+      ],
+      "evidence": [
+        "arm/sources.py",
+        "arm/source_core.py",
+        "arm/source_adapters.py",
+        "tests/test_sources_split.py",
+        "arm/agent_tools/module_api_check.py",
+        "tests/test_module_api_check.py"
+      ]
+    },
+    {
+      "id": "CAP-001",
+      "title": "Verify facade API preservation across module splits with an offline helper",
+      "rationale": "Existing architecture_check compares findings but cannot detect a split that silently drops a public symbol. A local AST-only checker was needed to verify that the arm.sources facade still binds every public baseline definition.",
+      "priority": "medium",
+      "dependencies": [
+        "SRC-001"
+      ],
+      "status": "completed",
+      "acceptance_criteria": [
+        "Create arm/agent_tools/module_api_check.py using only the standard library and static AST inspection.",
+        "Detect missing public definitions and accept re-exported facade names while ignoring private helpers.",
+        "Add tests/test_module_api_check.py importing the tool and asserting preserved and missing-symbol behavior plus CLI exit status.",
+        "Record the tool and its test as evidence on this completed task."
+      ],
+      "evidence": [
+        "arm/agent_tools/module_api_check.py",
+        "tests/test_module_api_check.py"
+      ]
+    },
+    {
+      "id": "RUN-001",
+      "title": "Reduce arm.runner size and internal fan-out",
+      "target_finding": {
+        "id": "large_module:arm.runner",
+        "code": "large_module",
+        "module": "arm.runner",
+        "baseline_evidence": "653 source lines"
+      },
+      "rationale": "arm.runner also has high_fan_out with 7 internal imports. A safe split needs dependency layering so no extracted module inherits high_fan_out; deferred to keep the current candidate small and low-risk.",
+      "priority": "medium",
+      "dependencies": [],
+      "status": "pending",
+      "acceptance_criteria": [
+        "Remove both large_module:arm.runner and high_fan_out:arm.runner from the candidate architecture report.",
+        "Ensure every extracted runner module has fewer than 4 internal imports and fewer than 501 lines.",
+        "Do not introduce any new architecture finding and preserve all existing regression tests.",
+        "Add focused regression tests for any new module boundary or public facade behavior."
+      ]
+    },
+    {
+      "id": "PROT-001",
+      "title": "Document protected architecture findings for future cycles",
+      "rationale": "high_fan_out in arm.cli and arm.self_development sits in integrity-protected files (arm/cli.py and arm/self_development.py) and cannot be fixed by a candidate. high_fan_out in arm.providers.registry_provider remains editable but is deliberately left for a separate provider-focused change.",
+      "priority": "low",
+      "dependencies": [],
+      "status": "pending",
+      "acceptance_criteria": [
+        "Do not modify integrity-protected files; verify with validate_candidate_integrity.",
+        "Keep provider behavior unchanged in this candidate; revisit registry_provider fan-out only with provider contract tests and a measured finding reduction."
+      ]
+    }
+  ],
+  "agent_instructions": [
+    "This plan replaces the seed backlog based on direct source and architecture evidence.",
+    "A structural change is only accepted when a named finding disappears, no new finding appears, and the operational import probe passes.",
+    "Only mark tasks completed when tests and acceptance evidence exist.",
+    "Do not claim benchmark improvement; ARM's independent gates decide acceptance."
+  ]
+}

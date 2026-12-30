@@ -104,7 +104,7 @@ PROTECTED_EVIDENCE = {"reports/versions.json"}
 
 #: Directories the candidate may not change at all: the acceptance tests, the CI
 #: definition, and the reference fixtures every measured task is checked against.
-PROTECTED_PREFIXES = ("tests/", ".github/workflows/", "fixtures/")
+PROTECTED_PREFIXES = ("tests/", ".github/workflows/", "fixtures/", "evaluation/")
 
 #: The seed task files the offline benchmark measures. They are the evaluation
 #: criteria, not the workspace: `tasks/trials/` and anything the candidate writes

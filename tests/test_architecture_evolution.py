@@ -1,11 +1,13 @@
 """Architecture inspection and candidate-promotion regression tests."""
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
 from arm.architecture import inspect_architecture
-from arm.evolution import compare_candidate, create_candidate, promote_candidate
+from arm.evolution import (clean_env, compare_candidate, create_candidate, promote_candidate,
+                           run_regression)
 
 
 class ArchitectureTests(unittest.TestCase):
@@ -127,6 +129,37 @@ class ArchitectureTests(unittest.TestCase):
             report = inspect_architecture(root)
             modules = {item["module"]: item for item in report["modules"]}
             self.assertNotIn("arm.VALUE", modules["arm.a"]["imports"])
+
+
+class IsolationTests(unittest.TestCase):
+    def test_a_suite_runs_with_its_own_tree_on_the_path_and_nothing_inherited(self):
+        # A subprocess that inherits PYTHONPATH can import the other tree's
+        # modules while its working directory says otherwise.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "tree"
+            (root / "tests").mkdir(parents=True)
+            (root / "tests" / "test_env.py").write_text(
+                "import os, unittest\n"
+                "from pathlib import Path\n"
+                "class T(unittest.TestCase):\n"
+                "    def test_path(self):\n"
+                "        self.assertEqual(Path(os.environ['PYTHONPATH']).resolve(),\n"
+                "                         Path(__file__).resolve().parents[1])\n")
+            os.environ["PYTHONPATH"] = "/somewhere/else"
+            try:
+                result = run_regression(root)
+            finally:
+                os.environ.pop("PYTHONPATH", None)
+            self.assertTrue(result["passed"], result["output"][-600:])
+
+    def test_the_clean_environment_drops_an_inherited_python_path(self):
+        os.environ["PYTHONPATH"] = "/somewhere/else"
+        try:
+            env = clean_env("/tmp/tree")
+        finally:
+            os.environ.pop("PYTHONPATH", None)
+        self.assertEqual(env["PYTHONPATH"], "/tmp/tree")
+        self.assertNotIn("PYTHONHOME", env)
 
 
 class EvolutionTests(unittest.TestCase):

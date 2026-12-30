@@ -8,8 +8,8 @@ import sys
 from pathlib import Path
 
 from arm.architecture import inspect_architecture, operational_import_check
-from arm.benchmark import compare_benchmarks, run_benchmark
-from arm.evolution import (compare_candidate, create_candidate, promote_candidate,
+from arm.benchmark import compare_benchmarks, run_benchmark, run_benchmark_pair
+from arm.evolution import (clean_env, compare_candidate, create_candidate, promote_candidate,
                            run_regression, write_evaluation)
 from arm.development_plan import build_development_plan, write_development_plan
 
@@ -222,8 +222,15 @@ def evaluate_evolution(prepared: dict, version_id, proposal: dict, timeout=180) 
         "candidate": run_regression(candidate, timeout=timeout),
     }
     regression["comparison"] = compare_candidate(regression["baseline"], regression["candidate"])
-    candidate_benchmark = run_benchmark(candidate)
-    benchmark_comparison = compare_benchmarks(baseline_benchmark, candidate_benchmark)
+    # One window, interleaved: the prepare-stage baseline was measured minutes
+    # earlier on the same shared machine, and comparing across that gap reported
+    # drift as a regression. The old numbers stay in the report, marked as not
+    # valid for the comparison.
+    window = run_benchmark_pair(baseline_root, candidate, rounds=3)
+    baseline_benchmark_window, candidate_benchmark = window["baseline"], window["candidate"]
+    benchmark_comparison = compare_benchmarks(baseline_benchmark_window, candidate_benchmark)
+    baseline_benchmark_prepare = dict(baseline_benchmark, valid_for_comparison=False,
+                                      superseded_by="benchmark_window")
     # A finding that leaves the static graph has not necessarily left the
     # program: load one module of each tree in a fresh interpreter and compare
     # what really ran. Claiming a dependency-cycle fix also requires that the
@@ -240,7 +247,10 @@ def evaluate_evolution(prepared: dict, version_id, proposal: dict, timeout=180) 
     result = {
         "baseline_architecture": prepared["baseline_architecture"],
         "candidate_architecture": inspect_architecture(candidate),
-        "baseline_benchmark": baseline_benchmark,
+        "baseline_benchmark": baseline_benchmark_window,
+        "baseline_benchmark_prepare": baseline_benchmark_prepare,
+        "benchmark_window": {"rounds": window["rounds"], "order": window["order"],
+                             "samples_ms": window["samples"], "same_window": True},
         "candidate_benchmark": candidate_benchmark,
         "regression": regression,
         "benchmark_comparison": benchmark_comparison,
@@ -371,7 +381,7 @@ def _run_agent_test(candidate_root, relative, timeout=120) -> dict:
     try:
         completed = subprocess.run([sys.executable, "-m", "unittest", module],
                                    cwd=str(candidate_root), capture_output=True, text=True,
-                                   timeout=timeout)
+                                   timeout=timeout, env=clean_env(candidate_root))
     except (OSError, subprocess.SubprocessError) as exc:
         return {"module": module, "passed": False, "returncode": None,
                 "tests_run": 0, "reason": f"could not run: {exc}"}

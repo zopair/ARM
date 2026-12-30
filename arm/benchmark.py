@@ -156,6 +156,84 @@ def run_benchmark(root, task_runner=None, repetitions: int = 3) -> dict:
     }
 
 
+def run_benchmark_pair(baseline_root, candidate_root, rounds: int = 3,
+                       task_runner=None) -> dict:
+    """Measure both trees in one window, interleaved, so drift hits both equally.
+
+    The prepare stage measures the baseline once, minutes before the candidate
+    exists. Comparing that number with a candidate measured later on a shared
+    machine reports the machine's mood, not the candidate: a 646 ms baseline and a
+    797 ms candidate were the same speed measured back to back. Here every round
+    runs one sample of each tree, and the order flips each round so neither tree
+    always runs first.
+    """
+    baseline = Path(baseline_root).resolve()
+    candidate = Path(candidate_root).resolve()
+    if rounds < 1 or rounds > 10:
+        raise ValueError("rounds must be between 1 and 10")
+    samples = {"baseline": [], "candidate": []}
+    order = []
+    for index in range(rounds):
+        pair = (("baseline", baseline), ("candidate", candidate))
+        if index % 2:
+            pair = tuple(reversed(pair))
+        for label, root in pair:
+            samples[label].append(_run_once(root, task_runner))
+            order.append(label)
+    reports = {"baseline": inspect_architecture(baseline),
+               "candidate": inspect_architecture(candidate)}
+    label_root = {"baseline": baseline, "candidate": candidate}
+
+    def summarise(label: str) -> dict:
+        runs = samples[label]
+        architecture = reports[label]
+        durations = [item["duration_ms"] for item in runs]
+        return {
+            "benchmark_version": 3,
+            "repetitions": rounds,
+            "tasks_total": runs[0]["tasks_total"],
+            "tasks_passed": min(item["tasks_passed"] for item in runs),
+            "exact_matches": min(item["exact_matches"] for item in runs),
+            "success_rate": min(item["success_rate"] for item in runs),
+            "exact_match_rate": min(item["exact_match_rate"] for item in runs),
+            "reuse_rate": min(item["reuse_rate"] for item in runs),
+            "reused_tasks": min(item["reused_tasks"] for item in runs),
+            "built_tasks": max(item["built_tasks"] for item in runs),
+            "model_calls": max(item["model_calls"] for item in runs),
+            "median_duration_ms": round(statistics.median(durations), 2),
+            "duration_spread_ms": [min(durations), max(durations)],
+            "trial_durations_ms": durations,
+            "architecture_penalty": _architecture_penalty(architecture),
+            "architecture_findings": architecture["summary"]["findings"],
+            "architecture_findings_detail": [
+                {"id": _finding_identity(item), "code": item.get("code"),
+                 "module": item.get("module"), "severity": item.get("severity")}
+                for item in architecture.get("findings", [])
+                if _finding_identity(item) is not None
+            ],
+            "scope": {
+                "task_files": sorted(path.name for path in (label_root[label] / "tasks").glob("*.task.json")),
+                "statement": ("dry-run seed tasks only: regression safety, byte-exact acceptance, "
+                              "tool reuse, model calls and suite time. Not a measure of general "
+                              "task capability."),
+                "cannot_measure": [
+                    "general task capability outside the two seed tasks",
+                    "the ten trial tasks under tasks/trials (they need a model provider)",
+                    "real-world robustness, latency against a live model, or output quality",
+                ],
+            },
+        }
+
+    return {
+        "rounds": rounds,
+        "order": order,
+        "samples": {label: [item["duration_ms"] for item in runs] for label, runs in samples.items()},
+        "same_window": True,
+        "baseline": summarise("baseline"),
+        "candidate": summarise("candidate"),
+    }
+
+
 def compare_benchmarks(baseline: dict, candidate: dict) -> dict:
     """Require no acceptance/reuse regression and at least one measured gain."""
     reasons = []

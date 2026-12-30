@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from arm.benchmark import compare_benchmarks, run_benchmark
+from arm.benchmark import compare_benchmarks, run_benchmark, run_benchmark_pair
 from arm.self_development import build_evolution_prompt, validate_candidate_integrity
 from arm.providers import OpenCodeProvider, ProviderError
 
@@ -135,6 +135,23 @@ class BenchmarkTests(unittest.TestCase):
         self.assertIn("introduced_architecture_findings", result["reasons"])
         self.assertEqual(result["introduced_architecture_findings"],
                          ["high_fan_out:arm.newthing"])
+
+    def test_the_pair_measures_both_trees_interleaved_and_flips_the_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline, candidate = Path(tmp) / "baseline", Path(tmp) / "candidate"
+            for root in (baseline, candidate):
+                (root / "arm").mkdir(parents=True)
+                (root / "tasks").mkdir()
+                (root / "arm" / "__init__.py").write_text("")
+            calls = []
+            def runner(sandbox, tasks):
+                calls.append(sandbox.parent.name)
+                return [{"status": "done", "meta": {"exact_match": True}, "source": "built"}]
+            result = run_benchmark_pair(baseline, candidate, rounds=2, task_runner=runner)
+            self.assertEqual(result["order"], ["baseline", "candidate", "candidate", "baseline"])
+            self.assertTrue(result["same_window"])
+            self.assertEqual(len(result["samples"]["baseline"]), 2)
+            self.assertEqual(len(result["samples"]["candidate"]), 2)
 
     def test_incomplete_baseline_is_never_accepted(self):
         baseline = {"tasks_total": 2, "tasks_passed": 1, "exact_matches": 1,

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -55,13 +56,27 @@ def create_candidate(source_root, candidate_path) -> Path:
     return target
 
 
+def clean_env(root) -> dict:
+    """The environment a tree's own tests run in: its own imports, nothing inherited.
+
+    A subprocess that inherits ``PYTHONPATH`` can import the other tree's modules
+    while its working directory says otherwise, which makes a candidate's suite
+    pass or fail on the baseline's code.
+    """
+    env = {key: value for key, value in os.environ.items()
+           if key not in {"PYTHONPATH", "PYTHONHOME"}}
+    env["PYTHONPATH"] = str(Path(root).resolve())
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
+
+
 def run_regression(root, command=None, timeout=180) -> dict:
     root = Path(root).resolve()
     command = command or [sys.executable, "-m", "unittest", "discover", "-s", "tests"]
     started = time.perf_counter()
     try:
         completed = subprocess.run(command, cwd=root, capture_output=True, text=True,
-                                   timeout=timeout, check=False)
+                                   timeout=timeout, check=False, env=clean_env(root))
         returncode = completed.returncode
         output = (completed.stdout or "") + (completed.stderr or "")
     except subprocess.TimeoutExpired as exc:
@@ -69,7 +84,8 @@ def run_regression(root, command=None, timeout=180) -> dict:
         output = str(exc)
     duration = round((time.perf_counter() - started) * 1000, 2)
     return {"passed": returncode == 0, "returncode": returncode,
-            "duration_ms": duration, "output": output[-12000:], "command": command}
+            "duration_ms": duration, "output": output[-12000:], "command": command,
+            "root": str(root)}
 
 
 def compare_candidate(baseline: dict, candidate: dict, slowdown_tolerance: float = 0.10) -> dict:

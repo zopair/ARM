@@ -13,12 +13,21 @@ IGNORED_DIRS = {".git", ".arm", "__pycache__", ".pytest_cache", ".mypy_cache"}
 
 
 def _ignore(directory, names):
+    """What a candidate copy leaves behind: runtime state, never tracked evidence.
+
+    ``logs/attempts.jsonl`` is tracked evidence and a baseline test reads it, so
+    dropping the whole ``logs`` directory made that test fail in every candidate
+    for a reason that had nothing to do with the candidate. Only the untracked
+    ``*.jsonl`` scratch under ``logs/`` is dropped.
+    """
     ignored = []
     for name in names:
         path = Path(directory) / name
-        if name in IGNORED_DIRS or name == "attempts.jsonl" or name.endswith(".pyc"):
+        if name in IGNORED_DIRS or name.endswith(".pyc"):
             ignored.append(name)
         elif path.is_dir() and name == "logs":
+            continue
+        elif name.endswith(".jsonl") and name != "attempts.jsonl":
             ignored.append(name)
     return ignored
 

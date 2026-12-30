@@ -130,6 +130,19 @@ class ArchitectureTests(unittest.TestCase):
 
 
 class EvolutionTests(unittest.TestCase):
+    def test_a_candidate_keeps_the_tracked_evidence_but_not_the_scratch_logs(self):
+        # A baseline test reads logs/attempts.jsonl; dropping the whole logs
+        # directory made it fail in every candidate for the wrong reason.
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source"
+            (source / "logs").mkdir(parents=True)
+            (source / "arm").mkdir()
+            (source / "logs" / "attempts.jsonl").write_text('{"step": "run"}\n')
+            (source / "logs" / "001-run.jsonl").write_text('{"scratch": true}\n')
+            candidate = create_candidate(source, Path(tmp) / "candidate")
+            self.assertTrue((candidate / "logs" / "attempts.jsonl").is_file())
+            self.assertFalse((candidate / "logs" / "001-run.jsonl").exists())
+
     def test_candidate_is_a_separate_copy_without_git_or_runtime_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "source"
@@ -141,7 +154,11 @@ class EvolutionTests(unittest.TestCase):
             candidate = create_candidate(root, Path(tmp) / "candidate")
             self.assertEqual((candidate / "app.py").read_text(), "baseline")
             self.assertFalse((candidate / ".git").exists())
-            self.assertFalse((candidate / "logs" / "attempts.jsonl").exists())
+            # The tracked attempt log travels with the tree: a baseline test reads
+            # it, so dropping it made every candidate fail one baseline test for a
+            # reason that had nothing to do with the candidate. Runtime state that
+            # is not tracked still does not travel.
+            self.assertTrue((candidate / "logs" / "attempts.jsonl").is_file())
 
     def test_existing_candidate_data_is_never_deleted(self):
         with tempfile.TemporaryDirectory() as tmp:

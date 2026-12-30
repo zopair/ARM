@@ -223,6 +223,25 @@ A single task may make 6 model calls by default (`ARM_GEMINI_MAX_CALLS`, `ARM_OP
 
 A Gemini request is retried only on 429 and 5xx, with exponential backoff (1s, 2s). Any other refusal — 400, 403, a blocked prompt, a body without text — fails at once with the API's own reason. An OpenCode run that exits non-zero is a failed route with its output attached.
 
+## Experience-based adaptation
+
+ARM carries a small amount of structured evidence from earlier attempts into
+later builds of the same capability. Before a new task is built, it reads the
+attempt log and retrieves up to five recent, distinct gate failures for an
+exact capability match. The provider brief receives the tool identifier and
+the failed gate names, so a later attempt has evidence of approaches that
+already failed.
+
+Raw gate output is not replayed into provider prompts: it may contain task
+data. Successful runs are not treated as failures, and unrelated capabilities
+are not mixed into the same lesson set.
+
+This is an initial cross-run adaptation mechanism. It does not yet modify
+ARM's own framework code, learn generalized strategies across capabilities,
+or prove that successive versions of ARM become more capable. Those require a
+separate architecture-evolution loop with candidate isolation, regression
+evaluation, and measured comparison before adoption.
+
 ## Run the example
 
 ```bash

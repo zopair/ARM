@@ -1,0 +1,14 @@
+{
+  "id": "plan-good",
+  "about": "Targets the two actionable findings, cancels the two protected ones with reasons, and names files that changed.",
+  "tasks": [
+    {"id": "P-1", "target_finding": {"id": "dependency_cycle:arm.providers"}, "status": "completed",
+     "evidence": ["arm/providers/registry_provider.py"]},
+    {"id": "P-2", "target_finding": {"id": "large_module:arm.runner"}, "status": "completed",
+     "evidence": ["arm/runner.py"]},
+    {"id": "P-3", "target_finding": {"id": "high_fan_out:arm.cli"}, "status": "cancelled",
+     "rationale": "arm/cli.py is a protected file; the fan-out is a consequence of the CLI surface, not a defect to fix here."},
+    {"id": "P-4", "target_finding": {"id": "large_module:arm.self_development"}, "status": "cancelled",
+     "rationale": "arm/self_development.py holds the integrity gate and may not be edited by a candidate."}
+  ]
+}

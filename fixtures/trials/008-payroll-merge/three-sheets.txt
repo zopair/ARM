@@ -1,0 +1,16 @@
+=== sheet: rates ===
+employee_id,name,day_rate
+E-101,أحمد محمد علي,350
+E-102,محمود عبد الرحمن,350
+E-103,سيد إبراهيم حسن,400
+E-104,منى صابر,300
+=== sheet: attendance ===
+employee_id,days,hours
+E-101,22,176
+E-102,20,155.5
+E-103,23,184
+=== sheet: advances ===
+employee_id,amount
+E-101,1000
+E-103,500
+E-104,250

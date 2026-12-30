@@ -1,0 +1,24 @@
+{
+  "id": "005-arabic-attendance-report",
+  "command": "Turn the Arabic attendance export of the payroll workbook into the printed attendance report the client receives, one line per employee and a total line at the end.",
+  "acceptance": {
+    "input": {"path": "fixtures/trials/005-arabic-attendance-report/attendance-export.csv", "format": "text/csv"},
+    "output": {"path": "attendance-report.txt", "format": "text/plain"},
+    "expected": {"path": "fixtures/trials/005-arabic-attendance-report/report.expected.txt"},
+    "success": [
+      "the first line is exactly: كشف حضور شهر نوفمبر 2026",
+      "the second line is the heading row, each heading padded with spaces to its column width: name 20, days 5, hours 7, daily rate 10, total 10, with one space between columns",
+      "the byte-order mark at the start of the export is not treated as part of the first name",
+      "Arabic-Indic digits ٠ to ٩ and the Arabic decimal separator ٫ are read as 0 to 9 and a decimal point",
+      "each employee line holds the name padded with trailing spaces to 20 characters, days right-aligned in 5, hours right-aligned in 7 with one decimal, daily rate right-aligned in 10 with two decimals and total right-aligned in 10 with two decimals",
+      "the total is hours × daily rate ÷ 8, rounded half up to two decimals",
+      "the last line is الإجمالي padded to 45 characters and then the sum of the four printed totals right-aligned in 10 with two decimals",
+      "the four employee lines keep the order of the export, money carries no thousands separator, and the file ends with one newline"
+    ]
+  },
+  "need": {
+    "capability": "format an Arabic spreadsheet export into a report",
+    "keywords": ["arabic", "excel", "csv export", "report", "format", "columns", "payroll", "rtl"],
+    "params": {"month": "نوفمبر 2026", "hours_per_day": 8, "rounding": "half_up", "widths": {"name": 20, "days": 5, "hours": 7, "rate": 10, "total": 10}}
+  }
+}

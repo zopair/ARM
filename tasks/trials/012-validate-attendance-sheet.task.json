@@ -1,0 +1,24 @@
+{
+  "id": "012-validate-attendance-sheet",
+  "command": "Check the raw attendance sheet before it goes to the client and list every row that breaks the rules, so nothing wrong reaches the payroll statement.",
+  "acceptance": {
+    "input": {"path": "fixtures/trials/012-attendance-validation/attendance-raw.csv", "format": "text/csv"},
+    "output": {"path": "violations.csv", "format": "text/csv"},
+    "expected": {"path": "fixtures/trials/012-attendance-validation/violations.expected.csv"},
+    "success": [
+      "the file starts with the header line row,employee_id,field,problem",
+      "row is the line number of the faulty row in the sheet, the header being line 1",
+      "an empty employee_id, name, date, hours or national_id is reported with the field name and the problem required field is empty",
+      "a date that is not in the shape YYYY-MM-DD is reported as not in YYYY-MM-DD, and a date in that shape that falls outside November 2026 is reported as outside 2026-11; a date is never reported for both",
+      "hours outside 0 to 12 are reported as out of range (must be 0 to 12)",
+      "a national_id that is not 14 digits is reported as must be 14 digits, while an empty one is only reported as empty",
+      "a repeated employee_id and date is reported on the later row only, with the field employee_id+date and the problem duplicate of row N naming the first row",
+      "problems are sorted by row and then by field name, the report holds eight problems, and the file ends with one newline"
+    ]
+  },
+  "need": {
+    "capability": "validate spreadsheet rows against a ruleset",
+    "keywords": ["validate", "rules", "spreadsheet", "attendance", "quality", "violations", "report"],
+    "params": {"required": ["employee_id", "name", "date", "hours", "national_id"], "month": "2026-11", "hours_range": [0, 12], "national_id_length": 14}
+  }
+}

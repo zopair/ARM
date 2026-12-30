@@ -142,6 +142,10 @@ python -m unittest discover -s tests -v
 
 The suite covers the task spec refusing work without acceptance criteria, the library index and its search, the sandbox refusing a mismatch, a network attempt, a timeout and a missing file, the environment scrub, the dry-run provider making no socket call, the full seed loop, reuse without rebuilding, and the `python -m arm` entry point running a task end to end.
 
+## Trial tasks
+
+`tasks/trials/` holds ten task files, each with its acceptance criteria and fixtures, written to fill the library once a real provider is wired in. They sit outside `tasks/` because the CI step runs every task directly under `tasks/`, and a task whose tool cannot be built yet would fail there. [docs/trial-tasks.md](docs/trial-tasks.md) lists the ten, the capability each one exercises and its acceptance criterion.
+
 ## Not built in this version
 
 - A real model provider. Only the dry-run provider exists.

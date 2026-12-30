@@ -1,0 +1,24 @@
+{
+  "id": "009-normalise-lead-phone-numbers",
+  "command": "Normalise the phone numbers collected from the lead posts into one form, +20 followed by ten digits, and mark the ones that repeat and the ones that are not Egyptian mobiles.",
+  "acceptance": {
+    "input": {"path": "fixtures/trials/009-phone-numbers/numbers.txt", "format": "text/plain"},
+    "output": {"path": "phone-numbers.csv", "format": "text/csv"},
+    "expected": {"path": "fixtures/trials/009-phone-numbers/numbers.expected.csv"},
+    "success": [
+      "the file starts with the header line input,e164,status",
+      "there is one row per input line, in input order, and the input column repeats the line as it was written",
+      "spaces, hyphens, dots and brackets are removed and Arabic-Indic digits are read as ASCII before any other rule",
+      "a number starting with 00 loses the 00 and gains a plus; a number starting with + keeps it; a bare 20 followed by ten digits gains a plus; a 0 followed by ten digits becomes +20 and those ten digits; a 10-digit landline becomes +20 and the nine digits after the 0",
+      "status is ok when the result is +20 followed by ten digits that start with 1 and whose second digit is 0, 1, 2 or 5",
+      "status is duplicate when an earlier line already produced the same result, and invalid otherwise",
+      "e164 is filled whenever a form could be derived, even when the status is invalid, and is empty when the input matches no form",
+      "the report holds ten rows and the file ends with one newline"
+    ]
+  },
+  "need": {
+    "capability": "normalise phone numbers to E.164",
+    "keywords": ["phone", "number", "normalise", "e164", "egypt", "leads", "duplicate"],
+    "params": {"country_code": "20", "mobile_prefixes": ["10", "11", "12", "15"], "mark_duplicates": true}
+  }
+}

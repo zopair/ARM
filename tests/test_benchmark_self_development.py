@@ -55,6 +55,55 @@ class BenchmarkTests(unittest.TestCase):
         self.assertTrue(result["improved"])
         self.assertTrue(result["accepted"])
 
+    def test_named_architecture_finding_removal_is_measurable_improvement(self):
+        baseline = {
+            "tasks_total": 2, "tasks_passed": 2, "exact_matches": 2,
+            "reuse_rate": 0.5, "architecture_penalty": 6,
+            "median_duration_ms": 300,
+            "architecture_findings_detail": [
+                {"id": "large_module:arm.runner", "code": "large_module",
+                 "module": "arm.runner", "severity": "medium"},
+                {"id": "high_fan_out:arm.cli", "code": "high_fan_out",
+                 "module": "arm.cli", "severity": "medium"},
+            ],
+        }
+        candidate = dict(
+            baseline,
+            architecture_penalty=3,
+            architecture_findings_detail=[
+                {"id": "high_fan_out:arm.cli", "code": "high_fan_out",
+                 "module": "arm.cli", "severity": "medium"},
+            ],
+        )
+        result = compare_benchmarks(baseline, candidate)
+        self.assertTrue(result["accepted"])
+        self.assertTrue(result["structural_improvement"])
+        self.assertEqual(result["resolved_architecture_findings"], ["large_module:arm.runner"])
+        self.assertEqual(result["introduced_architecture_findings"], [])
+
+    def test_replacing_one_finding_with_another_is_not_structural_improvement(self):
+        baseline = {
+            "tasks_total": 2, "tasks_passed": 2, "exact_matches": 2,
+            "reuse_rate": 0.5, "architecture_penalty": 3,
+            "median_duration_ms": 300,
+            "architecture_findings_detail": [
+                {"id": "large_module:arm.runner", "code": "large_module",
+                 "module": "arm.runner", "severity": "medium"},
+            ],
+        }
+        candidate = dict(
+            baseline,
+            architecture_findings_detail=[
+                {"id": "high_fan_out:arm.cli", "code": "high_fan_out",
+                 "module": "arm.cli", "severity": "medium"},
+            ],
+        )
+        result = compare_benchmarks(baseline, candidate)
+        self.assertFalse(result["structural_improvement"])
+        self.assertFalse(result["accepted"])
+        self.assertEqual(result["resolved_architecture_findings"], ["large_module:arm.runner"])
+        self.assertEqual(result["introduced_architecture_findings"], ["high_fan_out:arm.cli"])
+
     def test_incomplete_baseline_is_never_accepted(self):
         baseline = {"tasks_total": 2, "tasks_passed": 1, "exact_matches": 1,
                     "reuse_rate": 0.5, "architecture_penalty": 4, "median_duration_ms": 100}

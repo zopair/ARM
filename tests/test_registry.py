@@ -10,9 +10,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from arm.providers import adapters, registry
-from arm.providers.contract import AuthFailed, BadResponse, ProviderError_, QuotaExhausted
+from arm.providers.base import ProviderError as HarnessProviderError
+from arm.providers.contract import (MAX_COOLDOWN_SECONDS, AuthFailed, BadResponse,
+                                    ProviderConfiguration, ProviderError_, QuotaExhausted,
+                                    RateLimited)
 from arm.providers.registry_provider import RegistryProvider, ledger_snapshot
-from arm.providers.rotation import Ledger, choose, next_reset, window_key
+from arm.providers.rotation import Ledger, budget_id, choose, next_reset, window_key
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "providers"
 NOW = datetime(2026, 12, 30, 9, 0, tzinfo=timezone.utc)
@@ -262,6 +265,206 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(cohere["ratio"], 0.01)
         gemini = [row for row in rows if row["provider"] == "gemini"][0]
         self.assertNotIn("used", gemini)
+
+
+class EndpointTemplateTests(unittest.TestCase):
+    """Cloudflare's URL carries the account id; a missing one is a typed error, not a KeyError."""
+
+    def test_the_cloudflare_endpoint_fills_the_account_id_from_the_environment(self):
+        transport = FakeTransport([(200, fixture("openai_ok.json"))])
+        completion = adapters.openai_chat(spec("cloudflare"), prompt="x",
+                                          model="@cf/openai/gpt-oss-120b", key="k-cf",
+                                          transport=transport,
+                                          environ={"CLOUDFLARE_ACCOUNT_ID": "acct-42"})
+        self.assertEqual(transport.calls[0]["url"],
+                         "https://api.cloudflare.com/client/v4/accounts/acct-42/ai/v1/"
+                         "chat/completions")
+        self.assertEqual(completion.provider, "cloudflare")
+
+    def test_the_cloudflare_endpoint_without_the_account_id_is_a_typed_provider_error(self):
+        with self.assertRaises(ProviderConfiguration) as caught:
+            adapters.openai_chat(spec("cloudflare"), prompt="x", model="m", key="k",
+                                 transport=FakeTransport([(200, fixture("openai_ok.json"))]),
+                                 environ={})
+        self.assertIsInstance(caught.exception, ProviderError_)
+        self.assertNotIsInstance(caught.exception, QuotaExhausted)
+        self.assertIn("CLOUDFLARE_ACCOUNT_ID", str(caught.exception))
+
+    def test_the_provider_config_fills_a_placeholder_before_the_environment(self):
+        url = adapters._endpoint(spec("cloudflare"), "m",
+                                 config={"CLOUDFLARE_ACCOUNT_ID": "acct-7"},
+                                 environ={"CLOUDFLARE_ACCOUNT_ID": "acct-env"})
+        self.assertIn("/accounts/acct-7/", url)
+
+    def test_a_provider_missing_its_endpoint_value_is_dropped_and_the_run_goes_on(self):
+        # the shipped Cloudflare entry is uncounted, so the rotation only reaches it
+        # last; give it a counted capacity here so it is the one it tries first
+        broken = dict(spec("cloudflare"))
+        broken["capacity"] = {"limit": 10, "unit": "requests", "window": "day"}
+        broken["quality"] = 1
+        transport = FakeTransport([(200, fixture("openai_ok.json"))])
+        provider = RegistryProvider(entries=[broken, spec("groq")],
+                                    keys={"cloudflare": "k-cf", "groq": "k-groq"},
+                                    transport=transport, now=lambda: NOW, environ={})
+        build = provider.build(NEED, acceptance=ACCEPTANCE)
+        self.assertEqual(build.name, "strip_blank_lines")
+        calls = real_calls(provider)
+        self.assertEqual(calls[0]["provider"], "cloudflare")
+        self.assertEqual(calls[0]["outcome"], "error")
+        self.assertIn("CLOUDFLARE_ACCOUNT_ID", calls[0]["detail"])
+        self.assertEqual(calls[-1]["provider"], "groq")
+        self.assertEqual(calls[-1]["outcome"], "ok")
+        self.assertEqual(len(transport.calls), 1)
+
+
+class SharedBudgetTests(unittest.TestCase):
+    """groq and groq-qwen are one key and one allowance: 100 a day, not 100 each."""
+
+    def test_the_two_groq_entries_carry_one_budget_id(self):
+        self.assertEqual(budget_id(spec("groq")), budget_id(spec("groq-qwen")))
+        self.assertNotEqual(budget_id(spec("groq")), budget_id(spec("cohere")))
+
+    def spent(self, uses: dict) -> Ledger:
+        """A ledger written the way the provider writes it: each use on its entry's budget."""
+        ledger = Ledger()
+        for provider_id, count in uses.items():
+            for _ in range(count):
+                ledger.record_use(provider_id, "day", NOW, budget=budget_id(spec(provider_id)))
+        return ledger
+
+    def test_a_hundred_uses_across_both_entries_spend_the_one_allowance(self):
+        ledger = self.spent({"groq": 50, "groq-qwen": 50})
+        self.assertEqual(ledger.used("groq", "day", NOW), 100)
+        choice = choose([spec("groq"), spec("groq-qwen")], ledger, NOW)
+        self.assertIsNone(choice.provider)
+        self.assertIn("groq out for this day", choice.reason)
+        self.assertIn("groq-qwen out for this day", choice.reason)
+
+    def test_a_task_cannot_spend_the_groq_allowance_twice(self):
+        provider = RegistryProvider(entries=[spec("groq"), spec("groq-qwen")],
+                                    keys={"groq": "k-groq"},
+                                    transport=FakeTransport([(200, fixture("openai_ok.json"))]),
+                                    now=lambda: NOW, ledger=self.spent({"groq": 60, "groq-qwen": 40}))
+        with self.assertRaises(HarnessProviderError) as caught:
+            provider.build(NEED, acceptance=ACCEPTANCE)
+        self.assertIn("no provider is available", str(caught.exception))
+
+    def test_a_use_record_from_before_the_shared_budget_still_counts(self):
+        records = [{"step": "provider_use", "provider": "groq",
+                    "window": window_key("day", NOW)}] * 100
+        self.assertEqual(Ledger(records=records).used("groq", "day", NOW), 100)
+
+
+class RateLimitTests(unittest.TestCase):
+    """A short retry is a cooldown; only a real exhaustion takes the window."""
+
+    def test_a_short_retry_after_is_a_rate_limit_not_a_quota(self):
+        transport = FakeTransport([(429, fixture("error_429.json"), {"retry-after": "20"})])
+        with self.assertRaises(RateLimited) as caught:
+            adapters.openai_chat(spec(), prompt="x", model="m", key="k", transport=transport)
+        self.assertEqual(caught.exception.retry_after, 20)
+
+    def test_a_429_that_names_the_daily_limit_is_a_quota_exhaustion(self):
+        body = json.dumps({"error": {"message": "Rate limit reached on requests per day (RPD): "
+                                                "Limit 100, Used 100, Requested 1"}})
+        transport = FakeTransport([(429, body, {"retry-after": "20"})])
+        with self.assertRaises(QuotaExhausted):
+            adapters.openai_chat(spec(), prompt="x", model="m", key="k", transport=transport)
+
+    def test_a_429_with_a_reset_header_and_no_retry_is_an_exhaustion(self):
+        transport = FakeTransport([(429, fixture("error_429.json"),
+                                    {"x-ratelimit-reset-requests": "1m0s"})])
+        with self.assertRaises(QuotaExhausted) as caught:
+            adapters.openai_chat(spec(), prompt="x", model="m", key="k", transport=transport)
+        self.assertIsNotNone(caught.exception.reset_at)
+
+    def test_a_retry_after_longer_than_the_cap_is_cut_to_the_cap(self):
+        transport = FakeTransport([(429, fixture("error_429.json"), {"retry-after": "7200"})])
+        with self.assertRaises(RateLimited) as caught:
+            adapters.openai_chat(spec(), prompt="x", model="m", key="k", transport=transport)
+        self.assertEqual(caught.exception.retry_after, MAX_COOLDOWN_SECONDS)
+
+
+class CooldownTests(unittest.TestCase):
+    """A burst 429 costs the provider a wait, not its whole window."""
+
+    def clock(self):
+        state = {"now": NOW}
+
+        def now():
+            return state["now"]
+
+        def sleep(seconds):
+            state["now"] = state["now"] + timedelta(seconds=seconds)
+
+        return state, now, sleep
+
+    def test_a_burst_429_cools_the_provider_and_lets_it_back_in_the_same_run(self):
+        state, now, sleep = self.clock()
+        transport = FakeTransport([(429, fixture("error_429.json"), {"retry-after": "20"}),
+                                   (200, fixture("openai_ok.json"))])
+        provider = RegistryProvider(entries=[spec("groq")], keys={"groq": "k-groq"},
+                                    transport=transport, now=now, sleep=sleep)
+        build = provider.build(NEED, acceptance=ACCEPTANCE)
+        self.assertEqual(build.name, "strip_blank_lines")
+        self.assertEqual(len(transport.calls), 2)
+        self.assertEqual(transport.calls[0]["url"], transport.calls[1]["url"])
+        self.assertEqual(provider.calls, 1)
+        self.assertEqual(state["now"], NOW + timedelta(seconds=20))
+        steps = [record["step"] for record in provider.ledger.records]
+        self.assertIn("provider_cooldown", steps)
+        self.assertNotIn("provider_exhausted", steps)
+        cooldown = [r for r in provider.ledger.records if r["step"] == "provider_cooldown"][0]
+        self.assertEqual(cooldown["provider"], "groq")
+        self.assertEqual(cooldown["seconds"], 20.0)
+        self.assertEqual(cooldown["until"],
+                         (NOW + timedelta(seconds=20)).isoformat(timespec="seconds"))
+
+    def test_a_real_exhaustion_keeps_the_provider_out_for_its_window(self):
+        state, now, sleep = self.clock()
+        body = json.dumps({"error": {"message": "You exceeded your current quota for this "
+                                                "project: requests per month"}})
+        transport = FakeTransport([(429, body), (200, fixture("openai_ok.json"))])
+        provider = RegistryProvider(entries=[spec("cohere"), spec("groq")],
+                                    keys={"cohere": "k-cohere", "groq": "k-groq"},
+                                    transport=transport, now=now, sleep=sleep)
+        provider.build(NEED, acceptance=ACCEPTANCE)
+        first, second = real_calls(provider)
+        self.assertEqual((first["provider"], first["outcome"]), ("cohere", "quota"))
+        self.assertEqual((second["provider"], second["outcome"]), ("groq", "ok"))
+        exhausted = [r for r in provider.ledger.records if r["step"] == "provider_exhausted"]
+        self.assertEqual(exhausted[0]["provider"], "cohere")
+        self.assertEqual(exhausted[0]["reset_at"],
+                         next_reset("month", NOW).isoformat(timespec="seconds"))
+        self.assertFalse([r for r in provider.ledger.records if r["step"] == "provider_cooldown"])
+        self.assertEqual(state["now"], NOW)
+
+    def test_a_cooling_provider_is_skipped_while_another_can_answer(self):
+        state, now, sleep = self.clock()
+        transport = FakeTransport([(429, fixture("error_429.json"), {"retry-after": "60"}),
+                                   (200, fixture("openai_ok.json"))])
+        provider = RegistryProvider(entries=[spec("cohere"), spec("groq")],
+                                    keys={"cohere": "k-cohere", "groq": "k-groq"},
+                                    transport=transport, now=now, sleep=sleep)
+        provider.build(NEED, acceptance=ACCEPTANCE)
+        first, second = real_calls(provider)
+        self.assertEqual(first["provider"], "cohere")
+        self.assertEqual(first["outcome"], "cooling")
+        self.assertEqual(second["provider"], "groq")
+        self.assertEqual(second["outcome"], "ok")
+        self.assertEqual(state["now"], NOW)
+        self.assertEqual(provider.calls, 1)
+
+    def test_a_second_429_from_the_same_budget_ends_its_turn(self):
+        state, now, sleep = self.clock()
+        transport = FakeTransport([(429, fixture("error_429.json"), {"retry-after": "20"})])
+        provider = RegistryProvider(entries=[spec("groq")], keys={"groq": "k-groq"},
+                                    transport=transport, now=now, sleep=sleep)
+        with self.assertRaises(HarnessProviderError) as caught:
+            provider.build(NEED, acceptance=ACCEPTANCE)
+        self.assertIn("no provider is available", str(caught.exception))
+        self.assertEqual(len(transport.calls), 2)
+        self.assertEqual(state["now"], NOW + timedelta(seconds=20))
 
 
 if __name__ == "__main__":

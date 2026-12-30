@@ -1,0 +1,48 @@
+"""Deterministic quality benchmark and autonomous source-evolution tests."""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from arm.benchmark import compare_benchmarks, run_benchmark
+from arm.self_development import build_evolution_prompt
+
+
+class BenchmarkTests(unittest.TestCase):
+    def test_seed_benchmark_measures_exact_success_and_reuse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("arm", "tasks", "fixtures", "library"):
+                (root / name).mkdir()
+            (root / "arm" / "__init__.py").write_text("")
+            (root / "tasks" / "001.task.json").write_text("{}")
+            result = run_benchmark(root, task_runner=lambda *_: [
+                {"status": "done", "meta": {"exact_match": True}, "source": "built"},
+                {"status": "done", "meta": {"exact_match": True}, "source": "library"},
+            ])
+        self.assertEqual(result["tasks_passed"], 2)
+        self.assertEqual(result["exact_matches"], 2)
+        self.assertEqual(result["reuse_rate"], 0.5)
+
+    def test_quality_comparison_rejects_loss_and_requires_real_gain(self):
+        baseline = {"tasks_passed": 2, "exact_matches": 2, "reuse_rate": 0.5,
+                    "architecture_penalty": 4, "median_duration_ms": 100}
+        same = dict(baseline)
+        worse = dict(baseline, exact_matches=1)
+        better = dict(baseline, architecture_penalty=2)
+        self.assertFalse(compare_benchmarks(baseline, same)["accepted"])
+        self.assertFalse(compare_benchmarks(baseline, worse)["accepted"])
+        self.assertTrue(compare_benchmarks(baseline, better)["accepted"])
+
+    def test_evolution_prompt_requires_measurable_source_changes(self):
+        prompt = build_evolution_prompt(
+            {"findings": [{"code": "high_fan_out", "module": "arm.runner"}]},
+            {"tasks_passed": 2, "exact_matches": 2},
+        )
+        self.assertIn("multi-file", prompt)
+        self.assertIn("Do not claim improvement", prompt)
+        self.assertIn("tests", prompt)
+
+
+if __name__ == "__main__":
+    unittest.main()

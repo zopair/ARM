@@ -20,7 +20,7 @@ It is not a chat agent and it does not make decisions for anyone. It takes a tas
 arm/                    the harness
   task.py               task file and acceptance criteria, with validation
   library.py            manifest index: load, search, promote, record reuse
-  sources.py            free source search (interface plus stub in version 1)
+  sources.py            free source search: GitHub, PyPI, Hugging Face, with a status per source
   sandbox.py            isolated test runner
   runner.py             plan -> lookup -> search -> build -> test -> log -> promote -> run
   cli.py                python -m arm
@@ -86,6 +86,71 @@ Every tool exposes one entry point, `run(text, params)`, and returns a dict with
 
 Search weighs a keyword hit at 3 and a hit in the purpose text at 1, so a later task with different inputs but the same need finds the same tool.
 
+## Free source search
+
+`arm/sources.py` searches three free sources. No key, no paid service, no
+dependency: it uses `urllib` from the standard library.
+
+| source | endpoint | what it gives |
+| --- | --- | --- |
+| GitHub | `api.github.com/search/repositories` | repositories, with the SPDX licence when the repo declares one |
+| GitHub | `api.github.com/search/code` | code matches, only when a token is in `ARM_GITHUB_TOKEN` or `GITHUB_TOKEN`; an anonymous caller is refused with HTTP 401 |
+| PyPI | `pypi.org/pypi/<name>/json` | one exact package name at a time, with summary, project URL and licence |
+| Hugging Face | `huggingface.co/api/models` and `/api/datasets` | models and datasets, licence read from the `license:` tag |
+
+Every hit is normalised to the same five fields:
+
+```json
+{"name": "dedupeio/dedupe", "url": "https://github.com/dedupeio/dedupe",
+ "description": "A python library for accurate and scalable fuzzy matching...",
+ "licence": "MIT", "source": "github"}
+```
+
+`licence` is `null` when the source does not state one; nothing is inferred.
+The query is the single most specific word of the need, because the GitHub and
+Hugging Face search APIs AND the terms they are given.
+
+**Limits, per search:** 5 results per source, 8 seconds per request, one
+repository request plus at most one code request, at most 3 PyPI name lookups,
+one model and one dataset request. GitHub allows 10 search requests a minute
+without a token and 30 with one, so a search is cheap and repeatable; PyPI has
+no keyword search API, so its adapter looks up the package names the need
+suggests and says so.
+
+**When a source cannot answer, the search says which and carries on.** Each
+source reports its own status, and the run log keeps it:
+
+```
+$ python -m arm search "dedupe lines of text"
+query: dedupe
+  github       rate_limited  0  GitHub's search quota is spent; it resets at 2026-12-30T03:20:00+00:00
+               retry after 42s
+  pypi         ok            1  1 package(s) found by exact name (dedupe); PyPI has no keyword search...
+  huggingface  ok            6  6 result(s) for 'dedupe' across models and datasets
+```
+
+Statuses: `ok`, `empty` (the source answered and had nothing), `rate_limited`
+(a 403 with the quota spent, or a 429, with the reset time and the seconds to
+wait), `unreachable` (DNS, connection, TLS or timeout), `http_error` (any other
+status, with the code), `skipped` (not attempted, and the reason), `not_found`
+(PyPI: no such package). A rate-limited or unreachable source contributes no
+results; the others still do, and `sources.searched` lists only the sources
+that actually answered. If nothing answers, the reason starts with
+`no source answered` and no result is invented.
+
+`ARM_OFFLINE=1` turns the search off entirely: it contacts nothing and reports
+`offline mode`, which is how the harness tests stay offline.
+
+```
+python -m arm search "dedupe lines of text" --limit 3
+python -m arm search "parse a csv column" --json
+python -m arm sources
+```
+
+`python -m arm sources` prints each source and its limit. A task run logs one
+`source_search` line with the query, the result count, the status of every
+source and the reason.
+
 ## The isolated test
 
 `arm/sandbox.py` runs the tool in a subprocess with:
@@ -142,10 +207,26 @@ python -m unittest discover -s tests -v
 
 The suite covers the task spec refusing work without acceptance criteria, the library index and its search, the sandbox refusing a mismatch, a network attempt, a timeout and a missing file, the environment scrub, the dry-run provider making no socket call, the full seed loop, reuse without rebuilding, and the `python -m arm` entry point running a task end to end.
 
+The source search is tested from recorded responses in
+`tests/fixtures/sources/` (one HTTP response per file, with the URL it came
+from): the five-field shape, the licence extraction for each source, the result
+cap, a spent GitHub quota, an HTTP error, an unreachable source, the case where
+nothing answers, offline mode, and the runner logging each source's status.
+Those tests replay the fixtures through a recorded transport, so the suite
+opens no socket. One live smoke test hits the real APIs; it is skipped unless
+`ARM_LIVE_TESTS=1` is set and the network answers:
+
+```bash
+ARM_LIVE_TESTS=1 python -m unittest tests.test_sources -v
+```
+
 ## Not built in this version
 
 - A real model provider. Only the dry-run provider exists.
-- A real free source search. `arm/sources.py` is an interface and a stub that reports it found nothing, rather than pretending it looked.
+- Installing or adapting what the search finds: ARM reports a hit, it does not
+  yet pull the package or repository in and wire it up.
+- A keyword search for PyPI, which PyPI itself does not offer; the adapter
+  looks up exact package names instead.
 - Parallel tasks, retries and tool versioning.
 - Any storage beyond the JSON manifest and the JSONL log.
 

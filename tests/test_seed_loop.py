@@ -8,7 +8,7 @@ import unittest
 
 from arm.library import Library
 from arm.runner import run_all, run_task
-from tests.helpers import REPO, make_root
+from tests.helpers import REPO, OfflineSearch, make_root
 
 TASK_ONE = "tasks/001-dedupe-supplier-emails.task.json"
 TASK_TWO = "tasks/002-dedupe-visited-urls.task.json"
@@ -29,7 +29,7 @@ class SeedLoopTests(unittest.TestCase):
         return [row for row in rows if row["task"] == task_id and row["step"] == step]
 
     def test_first_task_builds_tests_logs_and_promotes(self):
-        result = run_task(self.root / TASK_ONE, root=self.root)
+        result = run_task(self.root / TASK_ONE, root=self.root, source_search=OfflineSearch())
 
         self.assertEqual(result["status"], "done")
         self.assertEqual(result["source"], "built")
@@ -53,11 +53,11 @@ class SeedLoopTests(unittest.TestCase):
         self.assertEqual(produced, expected)
 
     def test_second_task_reuses_the_promoted_tool_without_building(self):
-        run_task(self.root / TASK_ONE, root=self.root)
+        run_task(self.root / TASK_ONE, root=self.root, source_search=OfflineSearch())
         tool_file = self.root / "library" / "tools" / "dedupe_lines.py"
         code_before = tool_file.read_text(encoding="utf-8")
 
-        result = run_task(self.root / TASK_TWO, root=self.root)
+        result = run_task(self.root / TASK_TWO, root=self.root, source_search=OfflineSearch())
 
         self.assertEqual(result["source"], "library")
         self.assertEqual(result["tool"], "dedupe_lines")
@@ -75,8 +75,8 @@ class SeedLoopTests(unittest.TestCase):
         self.assertEqual(produced, expected)
 
     def test_the_two_tasks_use_different_parameters(self):
-        first = run_task(self.root / TASK_ONE, root=self.root)
-        second = run_task(self.root / TASK_TWO, root=self.root)
+        first = run_task(self.root / TASK_ONE, root=self.root, source_search=OfflineSearch())
+        second = run_task(self.root / TASK_TWO, root=self.root, source_search=OfflineSearch())
         self.assertNotEqual(first["output"], second["output"])
         first_meta = first["meta"]
         second_meta = second["meta"]
@@ -86,6 +86,7 @@ class SeedLoopTests(unittest.TestCase):
     def test_entry_point_runs_a_task_end_to_end(self):
         env = dict(os.environ)
         env["PYTHONPATH"] = str(self.root)
+        env["ARM_OFFLINE"] = "1"
         completed = subprocess.run(
             [sys.executable, "-m", "arm", "--root", str(self.root), "run", TASK_ONE],
             cwd=self.root, env=env, capture_output=True, text=True, timeout=120,
@@ -95,7 +96,7 @@ class SeedLoopTests(unittest.TestCase):
         self.assertTrue((self.root / "library" / "tools" / "dedupe_lines.py").exists())
 
     def test_run_all_builds_once_then_reuses(self):
-        results = run_all(self.root / "tasks", root=self.root)
+        results = run_all(self.root / "tasks", root=self.root, source_search=OfflineSearch())
         self.assertEqual([item["status"] for item in results], ["done", "done"])
         self.assertEqual(results[0]["source"], "built")
         self.assertEqual(results[1]["source"], "library")

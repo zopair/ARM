@@ -4,10 +4,22 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from arm.agent_tools.protected_target_audit import (
+    is_protected_finding,
+    load_protection_rules,
+)
 
-def build_development_plan(architecture: dict, benchmark: dict) -> dict:
-    """Build a structural-first backlog with explicit, measurable target findings."""
+
+def build_development_plan(architecture: dict, benchmark: dict, root=None) -> dict:
+    """Build a structural-first backlog with explicit, measurable target findings.
+
+    Findings whose target module maps to an integrity-protected path are kept
+    in the list as cancelled items with the protection reason in their evidence,
+    so the seed backlog never asks a candidate to edit a file it cannot touch.
+    """
     tasks = []
+    rules_root = Path(root) if root is not None else Path(__file__).resolve().parents[1]
+    rules = load_protection_rules(rules_root)
     priority_order = {
         "parse_error": 0,
         "dependency_cycle": 1,
@@ -25,7 +37,8 @@ def build_development_plan(architecture: dict, benchmark: dict) -> dict:
         code = finding.get("code", "architecture_review")
         module_name = finding.get("module", "unknown")
         finding_id = f"{code}:{module_name}"
-        tasks.append({
+        protected, protected_paths = is_protected_finding(finding, architecture, rules)
+        task = {
             "id": f"ARCH-{index:03d}",
             "title": f"Resolve {code} in {module_name}",
             "target_finding": {
@@ -47,7 +60,22 @@ def build_development_plan(architecture: dict, benchmark: dict) -> dict:
                 "Do not introduce a new architecture finding; keep architecture penalty no higher than baseline.",
                 "Preserve all existing regression tests.",
             ],
-        })
+        }
+        if protected:
+            reason = (
+                f"Blocked: {finding_id} targets protected path "
+                + ", ".join(protected_paths)
+                + "; a candidate may not modify it."
+            )
+            task["status"] = "cancelled"
+            task["rationale"] = reason
+            task["cancelled_reason"] = reason
+            task["evidence"] = [reason]
+            task["acceptance_criteria"] = [
+                "Do not modify the protected target " + ", ".join(protected_paths) + ".",
+                "Record the finding as cancelled with the protection reason for the owner.",
+            ]
+        tasks.append(task)
     if not tasks:
         tasks.append({
             "id": "DISC-001",
@@ -61,7 +89,9 @@ def build_development_plan(architecture: dict, benchmark: dict) -> dict:
             ],
         })
     first_structural_task = next(
-        (task["id"] for task in tasks if task["id"].startswith("ARCH-")), None
+        (task["id"] for task in tasks
+         if task["id"].startswith("ARCH-") and task["status"] == "pending"),
+        None,
     )
     tasks.append({
         "id": "CAP-001",

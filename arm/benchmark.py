@@ -1,7 +1,9 @@
 """Offline, acceptance-based benchmark for ARM's task execution quality."""
 from __future__ import annotations
 
+import json
 import shutil
+import statistics
 import tempfile
 import time
 from pathlib import Path
@@ -25,9 +27,7 @@ def _architecture_penalty(report: dict) -> int:
     return sum(weights.get(item.get("severity"), 1) for item in report.get("findings", []))
 
 
-def run_benchmark(root, task_runner=None) -> dict:
-    """Run the repository's runnable seed tasks in a clean, offline workspace."""
-    source = Path(root).resolve()
+def _run_once(source: Path, task_runner=None) -> dict:
     started = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="arm-benchmark-") as tmp:
         sandbox = Path(tmp) / "workspace"
@@ -42,53 +42,65 @@ def run_benchmark(root, task_runner=None) -> dict:
         (library / "tools").mkdir()
         (library / "manifest.json").write_text('{"version": 1, "tools": []}\n', encoding="utf-8")
         (sandbox / "logs").mkdir()
-        if task_runner:
-            results = task_runner(sandbox, sandbox / "tasks")
-        else:
-            results = run_all(sandbox / "tasks", root=sandbox, provider=DryRunProvider(),
-                              source_search=_OfflineSearch())
+        results = (task_runner(sandbox, sandbox / "tasks") if task_runner else
+                   run_all(sandbox / "tasks", root=sandbox, provider=DryRunProvider(),
+                           source_search=_OfflineSearch()))
         records_path = sandbox / "logs" / "attempts.jsonl"
         records = []
         if records_path.exists():
-            import json
             records = [json.loads(line) for line in records_path.read_text(encoding="utf-8").splitlines()
                        if line.strip()]
         passed = sum(item.get("status") == "done" for item in results)
         total = len(results)
         reused = sum(item.get("source") == "library" for item in results)
         built = sum(item.get("source") == "built" for item in results)
-        elapsed = round((time.perf_counter() - started) * 1000, 2)
-        architecture = inspect_architecture(source)
-        return {
-            "benchmark_version": 1,
-            "tasks_total": total,
-            "tasks_passed": passed,
-            "exact_matches": passed,
-            "success_rate": round(passed / total, 4) if total else 0.0,
-            "reuse_rate": round(reused / total, 4) if total else 0.0,
-            "reused_tasks": reused,
-            "built_tasks": built,
-            "model_calls": sum(int(item.get("model_calls") or 0) for item in records
-                               if item.get("step") == "attempt"),
-            "median_duration_ms": elapsed,
-            "architecture_penalty": _architecture_penalty(architecture),
-            "architecture_findings": architecture["summary"]["findings"],
-        }
+        return {"tasks_total": total, "tasks_passed": passed, "exact_matches": passed,
+                "success_rate": round(passed / total, 4) if total else 0.0,
+                "reuse_rate": round(reused / total, 4) if total else 0.0,
+                "reused_tasks": reused, "built_tasks": built,
+                "model_calls": sum(int(item.get("model_calls") or 0) for item in records
+                                   if item.get("step") == "attempt"),
+                "duration_ms": round((time.perf_counter() - started) * 1000, 2)}
+
+
+def run_benchmark(root, task_runner=None, repetitions: int = 3) -> dict:
+    """Run clean offline seed trials repeatedly and report median wall time."""
+    source = Path(root).resolve()
+    if repetitions < 1 or repetitions > 10:
+        raise ValueError("repetitions must be between 1 and 10")
+    trials = [_run_once(source, task_runner) for _ in range(repetitions)]
+    first = trials[0]
+    architecture = inspect_architecture(source)
+    return {
+        "benchmark_version": 2,
+        "repetitions": repetitions,
+        "tasks_total": first["tasks_total"],
+        "tasks_passed": min(item["tasks_passed"] for item in trials),
+        "exact_matches": min(item["exact_matches"] for item in trials),
+        "success_rate": min(item["success_rate"] for item in trials),
+        "reuse_rate": min(item["reuse_rate"] for item in trials),
+        "reused_tasks": min(item["reused_tasks"] for item in trials),
+        "built_tasks": max(item["built_tasks"] for item in trials),
+        "model_calls": max(item["model_calls"] for item in trials),
+        "median_duration_ms": round(statistics.median(item["duration_ms"] for item in trials), 2),
+        "architecture_penalty": _architecture_penalty(architecture),
+        "architecture_findings": architecture["summary"]["findings"],
+        "trial_durations_ms": [item["duration_ms"] for item in trials],
+    }
 
 
 def compare_benchmarks(baseline: dict, candidate: dict) -> dict:
     """Require no acceptance/reuse regression and at least one measured gain."""
     reasons = []
-    if candidate.get("tasks_passed", 0) < baseline.get("tasks_passed", 0):
-        reasons.append("task_success_regression")
-    if candidate.get("exact_matches", 0) < baseline.get("exact_matches", 0):
-        reasons.append("exact_acceptance_regression")
+    for field, reason in (("tasks_passed", "task_success_regression"),
+                          ("exact_matches", "exact_acceptance_regression")):
+        if candidate.get(field, 0) < baseline.get(field, 0):
+            reasons.append(reason)
     if candidate.get("reuse_rate", 0) < baseline.get("reuse_rate", 0):
         reasons.append("tool_reuse_regression")
     if candidate.get("architecture_penalty", 0) > baseline.get("architecture_penalty", 0):
         reasons.append("architecture_penalty_increased")
-    before = baseline.get("median_duration_ms")
-    after = candidate.get("median_duration_ms")
+    before, after = baseline.get("median_duration_ms"), candidate.get("median_duration_ms")
     if isinstance(before, (int, float)) and before > 0 and isinstance(after, (int, float)):
         if after > before * 1.10:
             reasons.append("benchmark_runtime_regression")
@@ -100,11 +112,8 @@ def compare_benchmarks(baseline: dict, candidate: dict) -> dict:
     )
     if not improved:
         reasons.append("no_measurable_improvement")
-    return {"accepted": not reasons, "reasons": reasons,
-            "baseline": {key: baseline.get(key) for key in
-                         ("tasks_passed", "exact_matches", "reuse_rate",
-                          "architecture_penalty", "median_duration_ms")},
-            "candidate": {key: candidate.get(key) for key in
-                          ("tasks_passed", "exact_matches", "reuse_rate",
-                           "architecture_penalty", "median_duration_ms")},
-            "improved": improved}
+    fields = ("tasks_passed", "exact_matches", "reuse_rate",
+              "architecture_penalty", "median_duration_ms")
+    return {"accepted": not reasons, "reasons": reasons, "improved": improved,
+            "baseline": {key: baseline.get(key) for key in fields},
+            "candidate": {key: candidate.get(key) for key in fields}}

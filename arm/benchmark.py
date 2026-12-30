@@ -37,7 +37,6 @@ def _architecture_penalty(report: dict) -> int:
     return sum(weights.get(item.get("severity"), 1) for item in report.get("findings", []))
 
 
-
 def _finding_identity(item: dict) -> str | None:
     """Stable identity for one named static architecture finding."""
     code, module = item.get("code"), item.get("module")

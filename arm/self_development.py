@@ -113,7 +113,8 @@ _ASSIGNED_SECRET = re.compile(
     r"(?i)\b(?:api[_-]?key|secret|token|password|passwd)\b\s*[:=]\s*[\"'][^\"']{12,}[\"']")
 _PLACEHOLDER = re.compile(
     r"(?i)(example|placeholder|dummy|sample|redacted|xxxx|\*{3,}|<[a-z_]+>)")
-SCAN_SKIP_DIRS = {".git", ".arm", "__pycache__", "reports", "runs", "logs"}
+SCAN_SKIP_DIRS = {".git", ".arm", "__pycache__", "reports", "runs", "logs",
+                  ".venv", "venv", ".tox", "node_modules"}
 BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".pdf", ".zip", ".gz", ".whl", ".ico"}
 
 
@@ -417,7 +418,8 @@ def tree_fingerprint(root) -> dict:
         if not path.is_file():
             continue
         relative = path.relative_to(root)
-        if any(part in {".git", "__pycache__"} for part in relative.parts):
+        if any(part in {".git", "__pycache__", ".venv", "venv", "node_modules"}
+                       for part in relative.parts):
             continue
         if path.suffix == ".pyc":
             continue

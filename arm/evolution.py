@@ -10,7 +10,8 @@ import time
 from pathlib import Path
 
 
-IGNORED_DIRS = {".git", ".arm", "__pycache__", ".pytest_cache", ".mypy_cache"}
+IGNORED_DIRS = {".git", ".arm", "__pycache__", ".pytest_cache", ".mypy_cache",
+                ".venv", "venv", ".tox", "node_modules"}
 
 
 def _ignore(directory, names):

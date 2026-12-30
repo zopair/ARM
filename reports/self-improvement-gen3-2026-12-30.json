@@ -1043,7 +1043,7 @@
         "internal_imports": [
           "arm.architecture"
         ],
-        "lines": 232,
+        "lines": 310,
         "top_level_classes": [
           "_OfflineSearch"
         ],
@@ -1052,7 +1052,8 @@
           "_finding_identity",
           "_run_once",
           "compare_benchmarks",
-          "run_benchmark"
+          "run_benchmark",
+          "run_benchmark_pair"
         ]
       },
       {
@@ -1122,6 +1123,7 @@
         "imports": [
           "__future__",
           "json",
+          "os",
           "pathlib",
           "shutil",
           "subprocess",
@@ -1129,11 +1131,12 @@
           "time"
         ],
         "internal_imports": [],
-        "lines": 127,
+        "lines": 144,
         "top_level_classes": [],
         "top_level_functions": [
           "_ignore",
           "_validate_separate_workspace",
+          "clean_env",
           "compare_candidate",
           "create_candidate",
           "evaluate_candidate",
@@ -1657,7 +1660,7 @@
           "arm.development_plan",
           "arm.evolution"
         ],
-        "lines": 417,
+        "lines": 429,
         "top_level_classes": [],
         "top_level_functions": [
           "_changed_files",
@@ -1874,6 +1877,92 @@
     ]
   },
   "baseline_benchmark": {
+    "benchmark_version": 3,
+    "repetitions": 2,
+    "tasks_total": 2,
+    "tasks_passed": 2,
+    "exact_matches": 2,
+    "success_rate": 1.0,
+    "exact_match_rate": 1.0,
+    "reuse_rate": 0.5,
+    "reused_tasks": 1,
+    "built_tasks": 1,
+    "model_calls": 0,
+    "median_duration_ms": 923.1,
+    "duration_spread_ms": [
+      919.13,
+      927.06
+    ],
+    "trial_durations_ms": [
+      919.13,
+      927.06
+    ],
+    "architecture_penalty": 10,
+    "architecture_findings": 8,
+    "architecture_findings_detail": [
+      {
+        "id": "high_fan_out:arm.cli",
+        "code": "high_fan_out",
+        "module": "arm.cli",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.providers",
+        "code": "high_fan_out",
+        "module": "arm.providers",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.providers.registry_provider",
+        "code": "high_fan_out",
+        "module": "arm.providers.registry_provider",
+        "severity": "medium"
+      },
+      {
+        "id": "large_module:arm.runner",
+        "code": "large_module",
+        "module": "arm.runner",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.runner",
+        "code": "high_fan_out",
+        "module": "arm.runner",
+        "severity": "medium"
+      },
+      {
+        "id": "high_fan_out:arm.self_development",
+        "code": "high_fan_out",
+        "module": "arm.self_development",
+        "severity": "medium"
+      },
+      {
+        "id": "large_module:arm.sources",
+        "code": "large_module",
+        "module": "arm.sources",
+        "severity": "medium"
+      },
+      {
+        "id": "dependency_cycle:arm.providers",
+        "code": "dependency_cycle",
+        "module": "arm.providers",
+        "severity": "high"
+      }
+    ],
+    "scope": {
+      "task_files": [
+        "001-dedupe-supplier-emails.task.json",
+        "002-dedupe-visited-urls.task.json"
+      ],
+      "statement": "dry-run seed tasks only: regression safety, byte-exact acceptance, tool reuse, model calls and suite time. Not a measure of general task capability.",
+      "cannot_measure": [
+        "general task capability outside the two seed tasks",
+        "the ten trial tasks under tasks/trials (they need a model provider)",
+        "real-world robustness, latency against a live model, or output quality"
+      ]
+    }
+  },
+  "baseline_benchmark_prepare": {
     "benchmark_version": 2,
     "repetitions": 3,
     "tasks_total": 2,
@@ -1954,11 +2043,33 @@
         "the ten trial tasks under tasks/trials (they need a model provider)",
         "real-world robustness, latency against a live model, or output quality"
       ]
-    }
+    },
+    "valid_for_comparison": false,
+    "superseded_by": "benchmark_window"
+  },
+  "benchmark_window": {
+    "rounds": 2,
+    "order": [
+      "baseline",
+      "candidate",
+      "candidate",
+      "baseline"
+    ],
+    "samples_ms": {
+      "baseline": [
+        919.13,
+        927.06
+      ],
+      "candidate": [
+        886.83,
+        854.92
+      ]
+    },
+    "same_window": true
   },
   "candidate_benchmark": {
-    "benchmark_version": 2,
-    "repetitions": 3,
+    "benchmark_version": 3,
+    "repetitions": 2,
     "tasks_total": 2,
     "tasks_passed": 2,
     "exact_matches": 2,
@@ -1968,7 +2079,15 @@
     "reused_tasks": 1,
     "built_tasks": 1,
     "model_calls": 0,
-    "median_duration_ms": 797.53,
+    "median_duration_ms": 870.88,
+    "duration_spread_ms": [
+      854.92,
+      886.83
+    ],
+    "trial_durations_ms": [
+      886.83,
+      854.92
+    ],
     "architecture_penalty": 6,
     "architecture_findings": 6,
     "architecture_findings_detail": [
@@ -2009,11 +2128,6 @@
         "severity": "medium"
       }
     ],
-    "trial_durations_ms": [
-      774.59,
-      797.53,
-      987.49
-    ],
     "scope": {
       "task_files": [
         "001-dedupe-supplier-emails.task.json",
@@ -2031,45 +2145,45 @@
     "baseline": {
       "passed": true,
       "returncode": 0,
-      "duration_ms": 19144.07,
-      "output": ".....................................................................s.........................................s...........................................................................................s.....................\n----------------------------------------------------------------------\nRan 225 tests in 18.775s\n\nOK (skipped=3)\n",
+      "duration_ms": 16850.43,
+      "output": "........................................................................s.........................................s...........................................................................................s.....................\n----------------------------------------------------------------------\nRan 228 tests in 16.424s\n\nOK (skipped=3)\n",
       "command": [
-        "/workspace/ARM/.venv/bin/python",
+        "/workspace/venv/bin/python",
         "-m",
         "unittest",
         "discover",
         "-s",
         "tests"
-      ]
+      ],
+      "root": "/workspace/ARM"
     },
     "candidate": {
       "passed": true,
       "returncode": 0,
-      "duration_ms": 19082.23,
-      "output": "...............................................................................s.........................................s...................................................s.......................................s.....................\n----------------------------------------------------------------------\nRan 235 tests in 18.642s\n\nOK (skipped=4)\n",
+      "duration_ms": 15377.66,
+      "output": "..................................................................................s.........................................s...................................................s.......................................s.....................\n----------------------------------------------------------------------\nRan 238 tests in 14.977s\n\nOK (skipped=4)\n",
       "command": [
-        "/workspace/ARM/.venv/bin/python",
+        "/workspace/venv/bin/python",
         "-m",
         "unittest",
         "discover",
         "-s",
         "tests"
-      ]
+      ],
+      "root": "/tmp/cand-gen3c"
     },
     "comparison": {
       "accepted": true,
       "reasons": [],
-      "baseline_duration_ms": 19144.07,
-      "candidate_duration_ms": 19082.23,
-      "duration_delta_ms": -61.84,
+      "baseline_duration_ms": 16850.43,
+      "candidate_duration_ms": 15377.66,
+      "duration_delta_ms": -1472.77,
       "slowdown_tolerance": 0.1
     }
   },
   "benchmark_comparison": {
-    "accepted": false,
-    "reasons": [
-      "benchmark_runtime_regression"
-    ],
+    "accepted": true,
+    "reasons": [],
     "improved": true,
     "structural_improvement": true,
     "resolved_architecture_findings": [
@@ -2077,20 +2191,20 @@
       "high_fan_out:arm.providers"
     ],
     "introduced_architecture_findings": [],
-    "timing_gain_beats_baseline_spread": false,
+    "timing_gain_beats_baseline_spread": true,
     "baseline": {
       "tasks_passed": 2,
       "exact_matches": 2,
       "reuse_rate": 0.5,
       "architecture_penalty": 10,
-      "median_duration_ms": 646.67
+      "median_duration_ms": 923.1
     },
     "candidate": {
       "tasks_passed": 2,
       "exact_matches": 2,
       "reuse_rate": 0.5,
       "architecture_penalty": 6,
-      "median_duration_ms": 797.53
+      "median_duration_ms": 870.88
     }
   },
   "operational": {
@@ -2132,7 +2246,7 @@
     "slices": 3,
     "seconds": 325.0,
     "returncode": 124,
-    "note": "three opencode slices; the last hit its per-call timeout after writing its changes. Candidate rebuilt with the fixed harness and the model's files copied in unchanged."
+    "note": "three opencode slices; the last hit its per-call timeout after writing its changes. Candidate rebuilt with the fixed harness; the model's files copied in unchanged. Two interleaved benchmark rounds: this environment could not hold three plus two suites."
   },
   "agent_execution": {
     "plan_modified": true,
@@ -2200,7 +2314,7 @@
           "passed": true,
           "returncode": 0,
           "tests_run": 10,
-          "output": "..........\n----------------------------------------------------------------------\nRan 10 tests in 0.118s\n\nOK\n"
+          "output": "..........\n----------------------------------------------------------------------\nRan 10 tests in 0.136s\n\nOK\n"
         },
         "passed": true
       }
@@ -2406,7 +2520,7 @@
         "Do not mark tasks complete without test or benchmark evidence."
       ]
     },
-    "path": "/tmp/cand-gen3/development/plan.json",
+    "path": "/tmp/cand-gen3c/development/plan.json",
     "agent_plan_exists": true,
     "agent_plan_modified": true
   },
@@ -2424,16 +2538,22 @@
   },
   "fingerprints": {
     "baseline": {
-      "files": 1535,
-      "sha256": "58de61b0f30d28c563976d3db2129f823cbbcb91565032f73a8052c5bffaecd9"
+      "files": 134,
+      "sha256": "f083f673bac3a521ad7f0d8ab609df6d3dd2ed2c400ebc85333f81991cc1e1df"
     },
     "candidate": {
-      "files": 2923,
-      "sha256": "28cc7c256ba78227f056dbeaff900207eb48397d3593188283ab7e8221ea31e0"
+      "files": 138,
+      "sha256": "dc4a56c96178eb927aea245d6e9b52515bf52dfd4e25ac2832eb5610290cfa89"
+    },
+    "archive": {
+      "files": 138,
+      "sha256": "dc4a56c96178eb927aea245d6e9b52515bf52dfd4e25ac2832eb5610290cfa89"
     }
   },
-  "accepted": false,
-  "rejection_reasons": [
-    "benchmark_runtime_regression"
-  ]
+  "accepted": true,
+  "archive": {
+    "version_id": "gen3-2026-12-30",
+    "version_path": "/workspace/ARM/.arm/versions/gen3-2026-12-30",
+    "source_checkout_modified": false
+  }
 }

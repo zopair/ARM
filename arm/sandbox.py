@@ -120,7 +120,14 @@ def _netns_available() -> bool:
     return available
 
 
-def run_isolated(*, tool_path, entry, params, input_text, expected_text, timeout=20) -> TestResult:
+def run_isolated(*, tool_path, entry, params, input_text, expected_text, timeout=20,
+                 expect_exact=True) -> TestResult:
+    """Run one tool in isolation.
+
+    With ``expect_exact`` (the default) the output must equal the expected
+    output byte for byte. Without it the tool only has to run and return the
+    right shape, which is the smoke gate a reduced tool faces.
+    """
     tool_path = Path(tool_path)
     if not tool_path.exists():
         return TestResult(False, f"tool file not found: {tool_path}", "none")
@@ -161,19 +168,49 @@ def run_isolated(*, tool_path, entry, params, input_text, expected_text, timeout
 
         out_path = workdir / "out.txt"
         actual = out_path.read_text(encoding="utf-8") if out_path.exists() else ""
-        if actual != expected_text:
-            return TestResult(False, "output does not match the expected output", isolation,
-                              completed.returncode, actual, expected_text, stdout, stderr)
         meta = {}
         if stdout.strip():
             try:
                 meta = json.loads(stdout.strip().splitlines()[-1]).get("meta", {})
             except (json.JSONDecodeError, AttributeError):
                 meta = {}
+        if not expect_exact:
+            return TestResult(True, "the tool ran and returned output", isolation,
+                              completed.returncode, actual, expected_text, stdout, stderr, meta)
+        if actual != expected_text:
+            return TestResult(False, "output does not match the expected output", isolation,
+                              completed.returncode, actual, expected_text, stdout, stderr)
         return TestResult(True, "output matches the expected output", isolation,
                           completed.returncode, actual, expected_text, stdout, stderr, meta)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
+
+
+def run_isolated_chunks(*, tool_path, entry, params, chunks, expected_text, timeout=20,
+                        expect_exact=True) -> TestResult:
+    """Run the same tool on every piece of the input and join the outputs in order.
+
+    This is the split route: a smaller piece is easier to get right, and the
+    joined output is still compared byte for byte with the whole expected output.
+    """
+    isolation = "process,scrubbed-env,socket-block"
+    produced = []
+    for position, chunk in enumerate(chunks, start=1):
+        result = run_isolated(tool_path=tool_path, entry=entry, params=params, input_text=chunk,
+                              expected_text="", timeout=timeout, expect_exact=False)
+        isolation = result.isolation
+        if not result.passed:
+            return TestResult(False, f"piece {position} of {len(chunks)} failed: {result.reason}",
+                              isolation, result.exit_code, "", expected_text,
+                              result.stdout, result.stderr)
+        produced.append(result.actual)
+    joined = "".join(produced)
+    if not expect_exact:
+        return TestResult(True, "the tool ran on every piece", isolation, 0, joined, expected_text)
+    if joined != expected_text:
+        return TestResult(False, "output does not match the expected output", isolation, 0,
+                          joined, expected_text)
+    return TestResult(True, "output matches the expected output", isolation, 0, joined, expected_text)
 
 
 def environment_keys() -> list:

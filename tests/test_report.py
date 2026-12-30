@@ -26,7 +26,7 @@ class BadProvider(Provider):
     def plan(self, task):
         return {"steps": ["plan"], "acceptance": task.acceptance_summary()}
 
-    def build(self, need):
+    def build(self, need, acceptance=None):
         return BuildResult(name="broken_tool", code=WRONG, entry="run",
                            purpose="a tool that produces the wrong output",
                            inputs=["text: str"], outputs=["dict with output: str"],
@@ -71,20 +71,22 @@ class AttemptRecordTests(unittest.TestCase):
         self.assertEqual([r["attempt"] for r in attempts], [1, 2])
 
     def test_a_missing_provider_seed_records_the_blocker_and_cause(self):
-        with self.assertRaises(TaskFailed):
-            run_task(self.root / TRIAL_WITHOUT_SEED, root=self.root)
+        # the task no longer dies: it climbs its routes, reports the gap and comes
+        # back incomplete, and the attempt record still carries the blocker
+        result = run_task(self.root / TRIAL_WITHOUT_SEED, root=self.root)
+        self.assertEqual(result["status"], "incomplete")
         record = [r for r in records(self.root) if r["step"] == "attempt"][-1]
-        self.assertEqual(record["status"], "failed")
+        self.assertEqual(record["status"], "incomplete")
         self.assertEqual(record["acceptance"]["result"], "failed")
         self.assertIn("no seed implementation", record["blocker"])
         self.assertEqual(record["cause"], "build")
         self.assertEqual(record["remedy"], "none")
 
     def test_a_wrong_tool_records_the_failed_isolation_gate(self):
-        with self.assertRaises(TaskFailed):
-            run_task(self.root / TASK_ONE, root=self.root, provider=BadProvider())
+        result = run_task(self.root / TASK_ONE, root=self.root, provider=BadProvider())
+        self.assertEqual(result["status"], "incomplete")
         record = [r for r in records(self.root) if r["step"] == "attempt"][-1]
-        self.assertEqual(record["status"], "failed")
+        self.assertEqual(record["status"], "incomplete")
         self.assertEqual(record["tool"]["name"], "broken_tool")
         self.assertEqual(record["gates"]["isolation"], gates.FAILED)
         self.assertIn("does not match", record["blocker"])

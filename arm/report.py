@@ -27,6 +27,7 @@ COLUMNS = (
     "Model calls",
     "Gates",
     "Attempts",
+    "Routes",
     "Blocker",
     "Cause",
     "Remedy",
@@ -60,6 +61,20 @@ def _tool_text(value) -> tuple:
     return value.get("name") or NOT_RECORDED, value.get("source") or NOT_RECORDED
 
 
+def _routes_text(routes) -> str:
+    if not isinstance(routes, list) or not routes:
+        return NOT_RECORDED
+    parts = []
+    for route in routes:
+        if not isinstance(route, dict):
+            continue
+        text = f"{route.get('id') or '-'} {route.get('kind') or '?'}: {route.get('outcome') or '?'}"
+        if route.get("reason"):
+            text += f" ({route['reason']})"
+        parts.append(text)
+    return "; ".join(parts) or NOT_RECORDED
+
+
 def _from_attempt(record: dict) -> dict:
     acceptance = record.get("acceptance") if isinstance(record.get("acceptance"), dict) else {}
     tool, source = _tool_text(record.get("tool"))
@@ -71,6 +86,7 @@ def _from_attempt(record: dict) -> dict:
         "Duration (ms)": record.get("duration_ms", NOT_RECORDED),
         "Model calls": record.get("model_calls", NOT_RECORDED),
         "Gates": _gates_text(record.get("gates")),
+        "Routes": _routes_text(record.get("routes")),
         "Blocker": record.get("blocker") or "-",
         "Cause": record.get("cause") or "-",
         "Remedy": record.get("remedy") or "-",
@@ -95,6 +111,7 @@ def _from_events(events: list) -> dict:
         "Cause": "-",
         "Remedy": "-",
         "Attempts": len(plans) or 1,
+        "Routes": NOT_RECORDED,
     }
 
 

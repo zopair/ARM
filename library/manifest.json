@@ -1,4 +1,39 @@
 {
   "version": 1,
-  "tools": []
+  "tools": [
+    {
+      "name": "dedupe_lines",
+      "purpose": "Remove duplicate lines from text, keeping the first or the last occurrence.",
+      "entry": "run",
+      "inputs": [
+        "text: str",
+        "params: dict with ignore_case (bool), keep ('first'|'last'), key_pattern (str|None)"
+      ],
+      "outputs": [
+        "dict with output: str, kept: int, removed: int"
+      ],
+      "keywords": [
+        "dedupe",
+        "unique",
+        "duplicates",
+        "lines",
+        "list",
+        "text",
+        "urls",
+        "emails",
+        "csv column"
+      ],
+      "params": {
+        "ignore_case": true,
+        "keep": "first",
+        "key_pattern": null
+      },
+      "test_status": "passed",
+      "source": "built by ARM via dry-run provider (gap: dedupe lines of text)",
+      "licence": "in-repo (no separate licence)",
+      "added_at": "2026-12-30T03:41:54+00:00",
+      "reuse_count": 1,
+      "last_used_at": "2026-12-30T03:41:55+00:00"
+    }
+  ]
 }

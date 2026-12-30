@@ -1,4 +1,14 @@
-from arm.providers.base import BuildResult, Provider, ProviderError
+from arm.providers.base import PLAN_STEPS, BuildResult, Provider, ProviderError
 from arm.providers.dry_run import DryRunProvider
+from arm.providers.gemini import GeminiProvider
+from arm.providers.opencode import OpenCodeProvider
 
-__all__ = ["BuildResult", "Provider", "ProviderError", "DryRunProvider"]
+__all__ = [
+    "PLAN_STEPS",
+    "BuildResult",
+    "Provider",
+    "ProviderError",
+    "DryRunProvider",
+    "GeminiProvider",
+    "OpenCodeProvider",
+]

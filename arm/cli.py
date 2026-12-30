@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from arm.library import Library
+from arm.providers import DryRunProvider, GeminiProvider, OpenCodeProvider
 from arm.report import write_report
 from arm.runner import DEFAULT_ROOT, TaskFailed, run_all, run_task
 from arm.sources import SourceSearch, terms
@@ -15,13 +16,28 @@ from arm.task import TaskSpecError
 
 
 def _print_result(result: dict) -> None:
-    if result.get("status") != "done":
+    status = result.get("status")
+    if status == "failed":
         print(f"task {result.get('task')}: FAILED - {result.get('reason')}")
         return
     print(f"task {result['task']}")
-    print(f"  tool:      {result['tool']} ({result['source']})")
-    print(f"  isolation: {result['isolation']}")
-    print(f"  output:    {result['output']}")
+    print(f"  provider:  {result.get('provider', 'dry-run')}")
+    if result.get("tool"):
+        print(f"  tool:      {result['tool']} ({result['source']})")
+    if status == "done":
+        print(f"  label:     {result.get('label')}")
+        print(f"  isolation: {result.get('isolation')}")
+        print(f"  output:    {result['output']}")
+    else:
+        print(f"  status:    {status}")
+        print(f"  label:     {result.get('label')} - not a complete result")
+        for item in result.get("missing") or []:
+            print(f"  missing:   {item}")
+        if result.get("output"):
+            print(f"  output:    {result['output']} (below what was asked)")
+        if result.get("report"):
+            print(f"  report:    {result['report']}")
+    print(f"  routes:    {len(result.get('routes') or [])} (python -m arm report)")
     print(f"  log:       {result['log']}")
 
 
@@ -55,6 +71,8 @@ def _print_sources() -> None:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="arm", description="ARM, the execution arm")
     parser.add_argument("--root", default=str(DEFAULT_ROOT), help="repository root to work in")
+    parser.add_argument("--provider", choices=("dry-run", "gemini", "opencode"), default="dry-run",
+                        help="which provider builds a missing tool (opencode writes the file itself)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     run_parser = sub.add_parser("run", help="run one task file end to end")
@@ -79,18 +97,20 @@ def main(argv=None) -> int:
 
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
+    provider = {"dry-run": DryRunProvider, "gemini": GeminiProvider,
+                "opencode": OpenCodeProvider}[args.provider]()
 
     if args.command == "run":
         try:
-            result = run_task(args.task, root=root)
+            result = run_task(args.task, root=root, provider=provider)
         except (TaskFailed, TaskSpecError) as exc:
             print(f"task failed: {exc}", file=sys.stderr)
             return 1
         _print_result(result)
-        return 0
+        return 0 if result.get("status") == "done" else 1
 
     if args.command == "run-all":
-        results = run_all(args.tasks_dir, root=root)
+        results = run_all(args.tasks_dir, root=root, provider=provider)
         for result in results:
             _print_result(result)
         return 0 if all(item.get("status") == "done" for item in results) else 1

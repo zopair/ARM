@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "objective": "Autonomously improve ARM through evidence-led planning, structural refactoring, tool creation, and verified execution.",
+  "baseline": {
+    "tasks_passed": 2,
+    "tasks_total": 2,
+    "architecture_penalty": 5,
+    "median_duration_ms": 416.94
+  },
+  "tasks": [
+    {
+      "id": "ARCH-001",
+      "title": "Resolve large_module in arm.runner",
+      "target_finding": {
+        "id": "large_module:arm.runner",
+        "code": "large_module",
+        "module": "arm.runner",
+        "baseline_evidence": "653 source lines"
+      },
+      "rationale": "arm/runner.py mixes task I/O, route planning, run state, and entry points in one 653-line module. Splitting those responsibilities removes the size finding together with the high fan-out finding while keeping the original import surface stable.",
+      "priority": "high",
+      "dependencies": [],
+      "status": "completed",
+      "acceptance_criteria": [
+        "arm/runner.py is at most 500 lines and contains only facade re-exports and its docstring.",
+        "Extracted runner modules each stay below 500 lines and below 4 internal imports in the candidate architecture report.",
+        "No new architecture finding is introduced and the candidate architecture penalty is no higher than baseline.",
+        "Existing regression tests remain unmodified and preserve the runner public API.",
+        "A new test file imports facade_contract_check, exercises its behavior, and is runnable by ARM."
+      ],
+      "evidence": [
+        "arm/agent_tools/facade_contract_check.py",
+        "tests/test_runner_split.py",
+        "arm/runner.py",
+        "arm/runner_routes.py",
+        "arm/run_state.py",
+        "arm/runner_entry.py",
+        "arm/runner_environment.py",
+        "arm/task_inputs.py"
+      ]
+    },
+    {
+      "id": "ARCH-002",
+      "title": "Resolve high_fan_out in arm.cli",
+      "target_finding": {
+        "id": "high_fan_out:arm.cli",
+        "code": "high_fan_out",
+        "module": "arm.cli",
+        "baseline_evidence": "13 internal imports"
+      },
+      "rationale": "arm/cli.py is listed in PROTECTED_FILES in arm/self_development.py, so a candidate may not modify it.",
+      "priority": "medium",
+      "dependencies": [],
+      "status": "cancelled",
+      "acceptance_criteria": [
+        "Record why the task cannot be completed inside this candidate."
+      ],
+      "evidence": [
+        "cancelled: arm/cli.py is integrity-protected and cannot be edited by the candidate"
+      ]
+    },
+    {
+      "id": "ARCH-003",
+      "title": "Resolve high_fan_out in arm.providers.registry_provider",
+      "target_finding": {
+        "id": "high_fan_out:arm.providers.registry_provider",
+        "code": "high_fan_out",
+        "module": "arm.providers.registry_provider",
+        "baseline_evidence": "6 internal imports"
+      },
+      "rationale": "Deferred in this change: the six imports represent real coordination across rotation, adapters, prompts and contracts. Reducing the count by hiding them behind a re-export facade would not remove the coupling, and a real provider API redesign is outside this focused runner split.",
+      "priority": "medium",
+      "dependencies": [],
+      "status": "cancelled",
+      "acceptance_criteria": [
+        "Record why this finding was not addressed in this candidate."
+      ],
+      "evidence": [
+        "cancelled: deferred to avoid re-export window dressing; this candidate targets the two arm.runner findings that one coherent split removes"
+      ]
+    },
+    {
+      "id": "ARCH-004",
+      "title": "Resolve high_fan_out in arm.runner",
+      "target_finding": {
+        "id": "high_fan_out:arm.runner",
+        "code": "high_fan_out",
+        "module": "arm.runner",
+        "baseline_evidence": "7 internal imports"
+      },
+      "rationale": "The runner combined gates, sandbox, library, logs, providers, sources, tasks and learning imports. Extracting task I/O, route handlers, run state, environment construction and entry orchestration leaves the facade with three internal imports while preserving behavior.",
+      "priority": "high",
+      "dependencies": [],
+      "status": "completed",
+      "acceptance_criteria": [
+        "arm/runner.py has at most 3 internal imports in the candidate architecture report.",
+        "The facade re-exports every module-owned name from the baseline runner, including single-underscore helpers.",
+        "No new architecture finding is introduced and the architecture penalty is no higher than baseline.",
+        "Existing regression tests remain unmodified and the new split tests are runnable by ARM."
+      ],
+      "evidence": [
+        "arm/agent_tools/facade_contract_check.py",
+        "tests/test_runner_split.py",
+        "arm/runner.py",
+        "arm/runner_routes.py",
+        "arm/run_state.py",
+        "arm/runner_entry.py",
+        "arm/runner_environment.py",
+        "arm/task_inputs.py"
+      ]
+    },
+    {
+      "id": "ARCH-005",
+      "title": "Resolve high_fan_out in arm.self_development",
+      "target_finding": {
+        "id": "high_fan_out:arm.self_development",
+        "code": "high_fan_out",
+        "module": "arm.self_development",
+        "baseline_evidence": "4 internal imports"
+      },
+      "rationale": "arm/self_development.py is listed in PROTECTED_FILES and is the integrity boundary itself, so a candidate may not modify it.",
+      "priority": "medium",
+      "dependencies": [],
+      "status": "cancelled",
+      "acceptance_criteria": [
+        "Record why the task cannot be completed inside this candidate."
+      ],
+      "evidence": [
+        "cancelled: arm/self_development.py is integrity-protected and cannot be edited by the candidate"
+      ]
+    },
+    {
+      "id": "CAP-001",
+      "title": "Identify and build missing development tooling",
+      "rationale": "The existing module_api_check only compares public definitions and ignores single-underscore helpers and constants. During the runner split we needed a reusable offline check that every module-owned name from the baseline module is still bound by the facade, including private helper and test-hook names.",
+      "priority": "medium",
+      "dependencies": [
+        "ARCH-001",
+        "ARCH-004"
+      ],
+      "status": "completed",
+      "acceptance_criteria": [
+        "arm/agent_tools/facade_contract_check.py compares all module-owned top-level names including single-underscore helpers and ignores implementation imports.",
+        "The tool is standard-library only, offline, and exposes reusable functions plus a CLI.",
+        "tests/test_runner_split.py imports facade_contract_check and asserts on its comparison and CLI behavior.",
+        "tests/test_runner_split.py also verifies the split runner facade behavior."
+      ],
+      "evidence": [
+        "arm/agent_tools/facade_contract_check.py",
+        "tests/test_runner_split.py"
+      ]
+    }
+  ],
+  "agent_instructions": [
+    "This list is evidence, not an assignment: keep what the evidence supports,",
+    "rewrite it in your own words, split it, reorder it, or replace it.",
+    "You decide which defect to fix and which tools you need; no task order is imposed.",
+    "A structural change is only accepted when a named finding disappears from the",
+    "candidate's architecture report, no new finding appears, and the operational",
+    "import probe shows the defect is really gone, not just moved in the graph.",
+    "Keep dependencies acyclic and acceptance criteria objectively verifiable.",
+    "Do not mark tasks complete without test or benchmark evidence."
+  ]
+}

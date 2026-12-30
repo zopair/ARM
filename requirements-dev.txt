@@ -1,0 +1,5 @@
+# The promotion gates (arm/gates.py) run these; they are never imported by ARM.
+# Install them before running a task that has to build a tool:
+#   python -m pip install -r requirements-dev.txt
+ruff==0.17.8
+bandit==1.9.4

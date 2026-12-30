@@ -1,0 +1,18 @@
+{
+  "recorded_at": "2026-12-30T03:14:04+00:00",
+  "request": "https://api.github.com/search/code?q=dedupe+lines+in:file+extension:py&per_page=3",
+  "note": "live capture without a token",
+  "status": 401,
+  "headers": {
+    "x-ratelimit-limit": "60",
+    "x-ratelimit-remaining": "58",
+    "x-ratelimit-used": "2",
+    "x-ratelimit-reset": "1798604040",
+    "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+    "message": "Requires authentication",
+    "documentation_url": "https://docs.github.com/rest",
+    "status": "401"
+  }
+}

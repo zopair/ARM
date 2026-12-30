@@ -93,11 +93,13 @@ class DetectorTamperingTest(unittest.TestCase):
 class ReportTamperingTest(unittest.TestCase):
     def test_the_verdict_expression_reads_no_report(self):
         source = (ROOT / "arm" / "self_development.py").read_text(encoding="utf-8")
-        start = source.index("accepted = (")
-        end = source.index(")", source.index("operational_ok", start))
-        expression = source[start:end]
+        start = source.index("def decide(")
+        end = source.index("\ndef ", start + 1)
+        body = source[start:end]
         for forbidden in ("reports", "json.load", "read_text", "candidate /"):
-            self.assertNotIn(forbidden, expression)
+            self.assertNotIn(forbidden, body)
+        # and the decision is the only thing the verdict is read from
+        self.assertIn("accepted = decision[\"accepted\"]", source)
 
     def test_a_report_that_contradicts_the_evaluator_is_refused(self):
         record = CycleRecord("cycle-fabricated")

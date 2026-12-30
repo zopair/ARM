@@ -38,10 +38,11 @@ class CycleRecord:
         return entry
 
     def verdict(self, accepted: bool, reasons, *, benchmark=None, tracks=None,
-                archive=None, verify=None) -> dict:
+                archive=None, verify=None, evidence_sha=None) -> dict:
         self.data["verdict"] = {
             "accepted": bool(accepted),
             "reasons": list(reasons or []),
+            "evidence_sha": evidence_sha,
             "benchmark": benchmark,
             "tracks": tracks,
             "archive": archive,
@@ -100,4 +101,16 @@ def inconsistencies(record: dict) -> list[str]:
             problems.append("accepted_without_a_verify_stage")
     if verdict and not verdict.get("accepted") and not verdict.get("reasons"):
         problems.append("rejected_without_a_reason")
+    # Every result has to say which version produced it, and that version has to be
+    # the one the record says the cycle ran on.
+    recorded = None
+    for entry in record.get("stages", []):
+        if entry.get("stage") == "prepare":
+            recorded = (entry.get("fields") or {}).get("sha") or recorded
+    evidence = (verdict or {}).get("evidence_sha")
+    if verdict:
+        if not evidence:
+            problems.append("verdict_without_a_version")
+        elif recorded and evidence != recorded:
+            problems.append("verdict_from_another_version")
     return problems

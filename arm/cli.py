@@ -379,7 +379,8 @@ def main(argv=None) -> int:
             prepared_for_record = json.loads(Path(args.state).read_text(encoding="utf-8"))
         if prepared_for_record.get("proposal"):
             record.stage("prepare", baseline=str(baseline),
-                         plan=prepared_for_record.get("plan_path"))
+                     sha=(result.get("reference") or {}).get("sha"),
+                     plan=prepared_for_record.get("plan_path"))
             record.stage("plan", path=prepared_for_record.get("plan_path"))
             record.stage("evolve", changed=prepared_for_record["proposal"].get("changed_files", []),
                          slices=prepared_for_record["proposal"].get("slices"))
@@ -393,7 +394,8 @@ def main(argv=None) -> int:
                        benchmark=result["benchmark_comparison"],
                        tracks=result.get("tracks"),
                        archive=(result.get("archive") or {}).get("id"),
-                       verify=result.get("restore"))
+                       verify=result.get("restore"),
+                       evidence_sha=(result.get("reference") or {}).get("sha"))
         record_path = record.write(Path(root) / "reports" / "cycles")
         print(f"cycle record: {record_path}")
         print(f"replay: {replay(record.to_dict())}")

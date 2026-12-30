@@ -9,7 +9,8 @@ from arm.cycle_record import (CycleRecord, CycleRecordError, inconsistencies,
 
 def _complete_record():
     record = CycleRecord("cycle-test")
-    record.stage("prepare", baseline="1a04261", plan="development/plan.json")
+    record.stage("prepare", baseline="1a04261", sha="329fe30",
+                 plan="development/plan.json")
     record.stage("plan", tasks=4, targets=["large_module:arm.x"])
     record.stage("evolve", changed=["arm/x.py"], slices=2)
     record.stage("evaluate", integrity=True, regression=True)
@@ -17,7 +18,8 @@ def _complete_record():
     record.stage("verify", restored=True, fingerprint_matches=True)
     record.verdict(True, [], benchmark={"accepted": True},
                    tracks={"accepted": True},
-                   archive="gen-test", verify={"restored": True})
+                   archive="gen-test", verify={"restored": True},
+                   evidence_sha="329fe30")
     return record
 
 

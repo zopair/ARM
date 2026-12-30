@@ -293,6 +293,10 @@ def evaluate_evolution(prepared: dict, version_id, proposal: dict, timeout=180) 
     candidate = Path(prepared["candidate"]).resolve()
     seed_plan = prepared["seed_plan"]
     baseline_benchmark = prepared["baseline_benchmark"]
+    # Seal the measuring code before anything judges anything: from here on the
+    # verdict reads this copy, not the working tree a candidate was cut from.
+    from arm.reference import seal
+    sealed = seal(baseline_root)
     integrity_violations = validate_candidate_integrity(baseline_root, candidate)
     secret_findings = scan_candidate_for_secrets(baseline_root, candidate)
     agent_execution = _inspect_agent_execution(candidate, baseline_root, seed_plan)
@@ -365,6 +369,7 @@ def evaluate_evolution(prepared: dict, version_id, proposal: dict, timeout=180) 
         "accepted": accepted,
         "decision_reasons": decision["reasons"],
         "tracks": tracks,
+        "reference": {"sha": sealed["sha"], "fingerprint": sealed["fingerprint"]},
     }
     if accepted:
         result["archive"] = promote_candidate(root, candidate, version_id)

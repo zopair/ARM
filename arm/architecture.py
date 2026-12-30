@@ -309,7 +309,8 @@ def write_architecture_report(root, output=None) -> Path:
     return target
 
 
-def reference_evaluation_summary(baseline_root, tree, rules: dict, timeout: int = 120) -> dict:
+def reference_evaluation_summary(baseline_root, tree, rules: dict, timeout: int = 120,
+                                 reference_root=None) -> dict:
     """The classification and the penalties, computed by the baseline's own code.
 
     ``evaluation_summary`` is only trustworthy when it is the evaluator's copy that
@@ -320,7 +321,7 @@ def reference_evaluation_summary(baseline_root, tree, rules: dict, timeout: int 
     import subprocess
     import sys
 
-    baseline = Path(baseline_root).resolve()
+    baseline = Path(reference_root or baseline_root).resolve()
     payload = {"protected_files": sorted(rules.get("protected_files", set())),
                "protected_prefixes": list(rules.get("protected_prefixes", ())),
                "protected_evidence": sorted(rules.get("protected_evidence", set()))}
@@ -395,7 +396,8 @@ def operational_import_check(baseline_root, candidate_root,
     }
 
 
-def reference_architecture(baseline_root, tree, timeout: int = 120) -> dict:
+def reference_architecture(baseline_root, tree, timeout: int = 120,
+                           reference_root=None) -> dict:
     """Inspect a tree with the baseline's detector, not the tree's own.
 
     A candidate may improve its analyser; the verdict still has to come from the
@@ -405,7 +407,7 @@ def reference_architecture(baseline_root, tree, timeout: int = 120) -> dict:
     import subprocess
     import sys
 
-    baseline = Path(baseline_root).resolve()
+    baseline = Path(reference_root or baseline_root).resolve()
     tree_path = Path(tree).resolve()
     script = (
         "import json, sys\n"

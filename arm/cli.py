@@ -1,4 +1,4 @@
-"""Command line entry point: python -m arm <run|run-all|library|search|sources|report>."""
+"""Command line entry point for task execution and controlled self-evolution."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+from arm.architecture import inspect_architecture, write_architecture_report
+from arm.evolution import create_candidate, evaluate_candidate, promote_candidate, write_evaluation
 from arm.library import Library
 from arm.providers import DryRunProvider, GeminiProvider, OpenCodeProvider
 from arm.report import write_report
@@ -72,28 +74,37 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="arm", description="ARM, the execution arm")
     parser.add_argument("--root", default=str(DEFAULT_ROOT), help="repository root to work in")
     parser.add_argument("--provider", choices=("dry-run", "gemini", "opencode"), default="dry-run",
-                        help="which provider builds a missing tool (opencode writes the file itself)")
+                        help="which provider builds a missing tool")
     sub = parser.add_subparsers(dest="command", required=True)
 
     run_parser = sub.add_parser("run", help="run one task file end to end")
     run_parser.add_argument("task")
-
     all_parser = sub.add_parser("run-all", help="run every task file in a directory, in order")
     all_parser.add_argument("tasks_dir", nargs="?", default="tasks")
-
     sub.add_parser("library", help="print the tool library index")
 
     search_parser = sub.add_parser("search", help="search the free sources for a capability")
-    search_parser.add_argument("query", help="what to look for, in words")
-    search_parser.add_argument("--limit", type=int, default=5, help="results per source")
-    search_parser.add_argument("--timeout", type=float, default=8.0, help="seconds per request")
-    search_parser.add_argument("--offline", action="store_true", help="contact nothing")
-    search_parser.add_argument("--json", action="store_true", help="print the raw result object")
-
+    search_parser.add_argument("query")
+    search_parser.add_argument("--limit", type=int, default=5)
+    search_parser.add_argument("--timeout", type=float, default=8.0)
+    search_parser.add_argument("--offline", action="store_true")
+    search_parser.add_argument("--json", action="store_true")
     sub.add_parser("sources", help="what each free source is and what its limits are")
 
-    report_parser = sub.add_parser("report", help="print and write one table over every task from the attempt log")
-    report_parser.add_argument("--out", default=None, help="where to write the table (default reports/attempts.md)")
+    report_parser = sub.add_parser("report", help="report task attempts")
+    report_parser.add_argument("--out", default=None)
+
+    architecture_parser = sub.add_parser("architecture", help="inspect ARM's static module architecture")
+    architecture_parser.add_argument("--out", default=None, help="write JSON report (default reports/architecture.json)")
+    architecture_parser.add_argument("--json", action="store_true", help="print complete JSON model")
+
+    candidate_parser = sub.add_parser("candidate-create", help="create a clean, separate candidate workspace")
+    candidate_parser.add_argument("path", help="candidate directory path")
+
+    evaluate_parser = sub.add_parser("candidate-evaluate", help="regression-test and conditionally archive a candidate")
+    evaluate_parser.add_argument("path", help="candidate directory previously created and modified")
+    evaluate_parser.add_argument("--version", required=True, help="unique recovery version identifier")
+    evaluate_parser.add_argument("--timeout", type=int, default=180)
 
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
@@ -108,32 +119,26 @@ def main(argv=None) -> int:
             return 1
         _print_result(result)
         return 0 if result.get("status") == "done" else 1
-
     if args.command == "run-all":
         results = run_all(args.tasks_dir, root=root, provider=provider)
         for result in results:
             _print_result(result)
         return 0 if all(item.get("status") == "done" for item in results) else 1
-
     if args.command == "report":
-        text, path = write_report(root, args.out)
-        print(text, end="")
+        report_text, path = write_report(root, args.out)
+        print(report_text, end="")
         print(f"written: {path}")
         return 0
-
     if args.command == "search":
         need = {"capability": args.query, "keywords": terms({"capability": args.query}, 5)}
         search = SourceSearch(limit=args.limit, timeout=args.timeout, offline=args.offline).search(need)
-        if args.json:
-            print(json.dumps(search, indent=2, ensure_ascii=False))
-        else:
+        print(json.dumps(search, indent=2, ensure_ascii=False) if args.json else "")
+        if not args.json:
             _print_search(search)
         return 0 if search["results"] else 1
-
     if args.command == "sources":
         _print_sources()
         return 0
-
     if args.command == "library":
         entries = Library(root).entries()
         if not entries:
@@ -144,5 +149,40 @@ def main(argv=None) -> int:
             print(f"  keywords: {', '.join(entry['keywords'])}")
             print(f"  test: {entry['test_status']} | source: {entry['source']} | reused {entry.get('reuse_count', 0)}x")
         return 0
-
+    if args.command == "architecture":
+        model = inspect_architecture(root)
+        if args.json:
+            print(json.dumps(model, indent=2, ensure_ascii=False))
+        else:
+            path = write_architecture_report(root, args.out)
+            print(f"modules: {model['summary']['python_modules']}")
+            print(f"internal dependency edges: {model['summary']['internal_edges']}")
+            print(f"findings: {model['summary']['findings']}")
+            for finding in model["findings"]:
+                print(f"- [{finding['severity']}] {finding['code']} {finding['module']}: {finding['evidence']}")
+                print(f"  recommendation: {finding['recommendation']}")
+            print(f"written: {path}")
+        return 0
+    if args.command == "candidate-create":
+        candidate = create_candidate(root, args.path)
+        print(f"candidate workspace: {candidate}")
+        print("source checkout unchanged; modify the candidate, then run candidate-evaluate")
+        return 0
+    if args.command == "candidate-evaluate":
+        result = evaluate_candidate(root, args.path, timeout=args.timeout)
+        path = write_evaluation(root, result)
+        print(f"baseline: {'PASS' if result['baseline']['passed'] else 'FAIL'} ({result['baseline']['duration_ms']} ms)")
+        print(f"candidate: {'PASS' if result['candidate']['passed'] else 'FAIL'} ({result['candidate']['duration_ms']} ms)")
+        print(f"decision: {'ACCEPT' if result['comparison']['accepted'] else 'REJECT'}")
+        if result["comparison"]["accepted"]:
+            archived = promote_candidate(root, args.path, args.version)
+            print(f"recovery archive: {archived['version_path']}")
+        else:
+            print("reasons: " + ", ".join(result["comparison"]["reasons"]))
+        print(f"evidence: {path}")
+        return 0 if result["comparison"]["accepted"] else 1
     return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

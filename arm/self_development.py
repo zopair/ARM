@@ -89,7 +89,7 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
 PROTECTED_FILES = {
     "arm/benchmark.py", "arm/evolution.py", "arm/self_development.py",
     "arm/providers/opencode.py", "arm/gates.py", "arm/sandbox.py", "arm/cli.py",
-    "arm/import_probe.py", "arm/versions.py", "requirements-dev.txt",
+    "arm/import_probe.py", "arm/versions.py", "arm/tracks.py", "requirements-dev.txt",
 }
 
 #: Files a candidate may never change even though they are not source: the record

@@ -133,6 +133,16 @@ def main(argv=None) -> int:
     evaluation_parser.add_argument("--root-tree", default=None, help="tree to inspect; default: the repository root")
     evaluation_parser.add_argument("--json", action="store_true")
 
+    tracks_parser = sub.add_parser("tracks", help="the planning and memory measurement tracks, separate from the benchmark")
+    tracks_parser.add_argument("--planning-scenario", default=None)
+    tracks_parser.add_argument("--plan", default=None, help="the plan JSON to score")
+    tracks_parser.add_argument("--candidate-root", default=None, help="tree the plan was applied to")
+    tracks_parser.add_argument("--baseline-root", default=None, help="tree it started from")
+    tracks_parser.add_argument("--memory-scenario", default=None)
+    tracks_parser.add_argument("--library", default=None, help="library directory to score")
+    tracks_parser.add_argument("--out", default="reports/tracks-latest.json")
+    tracks_parser.add_argument("--json", action="store_true")
+
     versions_parser = sub.add_parser("versions", help="the accepted versions, their fingerprints and their archives")
     versions_parser.add_argument("--verify", action="store_true",
                                  help="re-hash every archived version against its record")
@@ -242,6 +252,29 @@ def main(argv=None) -> int:
                   f"({summary['protected_penalty']} protected, {summary['actionable_penalty']} actionable)")
             print("protected findings: " + (", ".join(summary["protected_findings"]) or "none"))
             print("actionable opportunities: " + (", ".join(summary["actionable_opportunities"]) or "none"))
+        return 0
+
+
+    if args.command == "tracks":
+        from arm import tracks as tracks_mod
+        result = {}
+        if args.planning_scenario and args.plan:
+            scenario = json.loads(Path(args.planning_scenario).read_text(encoding="utf-8"))
+            plan = json.loads(Path(args.plan).read_text(encoding="utf-8"))
+            result["planning"] = tracks_mod.planning_score(
+                scenario["architecture"], scenario["protection_rules"], plan,
+                tree_root=args.candidate_root, baseline_root=args.baseline_root)
+        if args.memory_scenario:
+            scenario = json.loads(Path(args.memory_scenario).read_text(encoding="utf-8"))
+            result["memory"] = tracks_mod.memory_score(scenario, args.library or root)
+        if not result:
+            print("nothing to score: pass --planning-scenario/--plan and/or --memory-scenario",
+                  file=sys.stderr)
+            return 2
+        path = tracks_mod.write_tracks_report(root, result, Path(args.out).name)
+        print(json.dumps(result, indent=2, ensure_ascii=False) if args.json
+              else "\n".join(f"{name}: total {value['total']} {value['metrics']}"
+                              for name, value in result.items()) + f"\nwritten: {path}")
         return 0
 
     if args.command == "versions":

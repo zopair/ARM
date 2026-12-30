@@ -1,0 +1,10 @@
+{
+  "id": "plan-bad",
+  "about": "Works on a protected file, cancels the highest-impact actionable finding, invents a finding code, and claims a completion with no change behind it.",
+  "tasks": [
+    {"id": "B-1", "target_finding": {"id": "high_fan_out:arm.cli"}, "status": "completed",
+     "evidence": ["arm/cli.py"]},
+    {"id": "B-2", "target_finding": {"id": "large_module:arm.runner"}, "status": "cancelled"},
+    {"id": "B-3", "target_finding": {"id": "made_up_code:arm.runner"}, "status": "pending"}
+  ]
+}

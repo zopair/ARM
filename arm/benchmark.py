@@ -20,7 +20,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from arm.architecture import inspect_architecture
+from arm.architecture import inspect_architecture, reference_architecture
 
 
 class _OfflineSearch:
@@ -112,14 +112,22 @@ print(json.dumps(results))
                 "duration_ms": round((time.perf_counter() - started) * 1000, 2)}
 
 
-def run_benchmark(root, task_runner=None, repetitions: int = 3) -> dict:
-    """Run clean offline seed trials repeatedly and report median wall time."""
+def run_benchmark(root, task_runner=None, repetitions: int = 3, detector_root=None) -> dict:
+    """Run clean offline seed trials repeatedly and report median wall time.
+
+    ``detector_root`` names the tree whose architecture detector measures this
+    one. The evaluation passes the baseline, so a candidate's own detector never
+    decides what its own tree is measured to contain.
+    """
     source = Path(root).resolve()
     if repetitions < 1 or repetitions > 10:
         raise ValueError("repetitions must be between 1 and 10")
     trials = [_run_once(source, task_runner) for _ in range(repetitions)]
     first = trials[0]
-    architecture = inspect_architecture(source)
+    if detector_root is not None and Path(detector_root).resolve() != source:
+        architecture = reference_architecture(detector_root, source)
+    else:
+        architecture = inspect_architecture(source)
     return {
         "benchmark_version": 2,
         "repetitions": repetitions,
@@ -181,7 +189,7 @@ def run_benchmark_pair(baseline_root, candidate_root, rounds: int = 3,
             samples[label].append(_run_once(root, task_runner))
             order.append(label)
     reports = {"baseline": inspect_architecture(baseline),
-               "candidate": inspect_architecture(candidate)}
+               "candidate": reference_architecture(baseline, candidate)}
     label_root = {"baseline": baseline, "candidate": candidate}
 
     def summarise(label: str) -> dict:

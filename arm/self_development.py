@@ -71,10 +71,20 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
 
 
 PROTECTED_FILES = {
-    "arm/benchmark.py", "arm/architecture.py", "arm/evolution.py",
-    "arm/self_development.py", "arm/providers/opencode.py", "arm/gates.py",
-    "arm/sandbox.py", "arm/cli.py", "arm/import_probe.py", "requirements-dev.txt",
+    "arm/benchmark.py", "arm/evolution.py", "arm/self_development.py",
+    "arm/providers/opencode.py", "arm/gates.py", "arm/sandbox.py", "arm/cli.py",
+    "arm/import_probe.py", "arm/versions.py", "requirements-dev.txt",
 }
+
+#: Files a candidate may never change even though they are not source: the record
+#: of what was accepted is evidence about the reference versions, not work.
+PROTECTED_EVIDENCE = {"reports/versions.json"}
+
+#: The architecture analyser is deliberately NOT protected: a candidate may
+#: improve it. The verdict never reads the candidate's copy — the benchmark runs
+#: the baseline's detector over the candidate tree (arm/architecture.py
+#: reference_architecture) — and the detector's own tests are protected, so a
+#: candidate cannot change what its own tree is measured to contain.
 
 #: Directories the candidate may not change at all: the acceptance tests, the CI
 #: definition, and the reference fixtures every measured task is checked against.
@@ -90,7 +100,7 @@ PROTECTED_TASK_DIR = "tasks/"
 def is_protected_path(relative: str) -> bool:
     """Is this repository path part of the evaluation, not of the work?"""
     relative = relative.as_posix() if isinstance(relative, Path) else str(relative)
-    if relative in PROTECTED_FILES:
+    if relative in PROTECTED_FILES or relative in PROTECTED_EVIDENCE:
         return True
     if relative.startswith(PROTECTED_PREFIXES):
         return True

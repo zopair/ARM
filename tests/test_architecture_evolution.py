@@ -1,11 +1,12 @@
 """Architecture inspection and candidate-promotion regression tests."""
 
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
-from arm.architecture import inspect_architecture
+from arm.architecture import inspect_architecture, reference_architecture
 from arm.evolution import (clean_env, compare_candidate, create_candidate, promote_candidate,
                            run_regression)
 
@@ -129,6 +130,24 @@ class ArchitectureTests(unittest.TestCase):
             report = inspect_architecture(root)
             modules = {item["module"]: item for item in report["modules"]}
             self.assertNotIn("arm.VALUE", modules["arm.a"]["imports"])
+
+
+class ReferenceDetectorTests(unittest.TestCase):
+    def test_the_reference_detector_reads_a_tree_it_does_not_import(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline, tree = Path(tmp) / "baseline", Path(tmp) / "tree"
+            for root in (baseline, tree):
+                (root / "arm").mkdir(parents=True)
+                (root / "arm" / "__init__.py").write_text("")
+            shutil.copy2(Path(__file__).resolve().parents[1] / "arm" / "architecture.py",
+                         baseline / "arm" / "architecture.py")
+            (baseline / "arm" / "detector_marker.py").write_text("MARKER = 1\n")
+            (tree / "arm" / "big.py").write_text("\n".join(["x = 1"] * 600) + "\n")
+            report = reference_architecture(baseline, tree)
+            modules = {item["module"] for item in report["modules"]}
+            self.assertIn("arm.big", modules)
+            self.assertNotIn("arm.detector_marker", modules)
+            self.assertTrue(any(item["code"] == "large_module" for item in report["findings"]))
 
 
 class IsolationTests(unittest.TestCase):

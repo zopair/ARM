@@ -238,3 +238,30 @@ def operational_import_check(baseline_root, candidate_root,
         "reasons": reasons,
         "passed": not reasons,
     }
+
+
+def reference_architecture(baseline_root, tree, timeout: int = 120) -> dict:
+    """Inspect a tree with the baseline's detector, not the tree's own.
+
+    A candidate may improve its analyser; the verdict still has to come from the
+    reference one, or a candidate could resolve a finding by weakening the rule
+    that reports it. Run from the baseline copy, over the tree under test.
+    """
+    import subprocess
+    import sys
+
+    baseline = Path(baseline_root).resolve()
+    tree_path = Path(tree).resolve()
+    script = (
+        "import json, sys\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "from arm.architecture import inspect_architecture\n"
+        "print(json.dumps(inspect_architecture(sys.argv[2])))\n"
+    )
+    completed = subprocess.run([sys.executable, "-c", script, str(baseline), str(tree_path)],
+                               capture_output=True, text=True, timeout=timeout, check=False,
+                               cwd=str(baseline))
+    if completed.returncode:
+        raise RuntimeError("reference architecture inspection failed: "
+                           + (completed.stderr or completed.stdout)[-2000:])
+    return json.loads(completed.stdout)

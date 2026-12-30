@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "versions": [
+    {
+      "id": "gen3-2026-12-30",
+      "commit": "ae53a4a",
+      "branch": "feat/accepted-gen3-2026-12-30",
+      "accepted_at": "2026-12-30T15:04:19+02:00",
+      "baseline": "main plus the phase-1/2 harness work",
+      "change": "arm/providers/__init__.py resolves its public names on first access instead of importing every provider eagerly",
+      "acceptance": {
+        "architecture_penalty": [
+          10,
+          6
+        ],
+        "architecture_findings": [
+          8,
+          6
+        ],
+        "resolved_findings": [
+          "dependency_cycle:arm.providers",
+          "high_fan_out:arm.providers"
+        ],
+        "introduced_findings": [],
+        "operational_leaf_import": {
+          "loaded": [
+            12,
+            4
+          ],
+          "reentrant": [
+            1,
+            0
+          ]
+        },
+        "regression_exit_codes": [
+          0,
+          0
+        ],
+        "benchmark_median_ms": [
+          923.1,
+          870.88
+        ],
+        "decision": "accepted"
+      },
+      "archive": ".arm/versions/gen3-2026-12-30",
+      "fingerprint": {
+        "files": 138,
+        "sha256": "dc4a56c96178eb927aea245d6e9b52515bf52dfd4e25ac2832eb5610290cfa89"
+      }
+    },
+    {
+      "id": "gen4-2026-12-30",
+      "commit": "5ea0a6b",
+      "branch": "feat/accepted-gen4-2026-12-30",
+      "accepted_at": "2026-12-30T15:23:01+02:00",
+      "baseline": "gen3-2026-12-30",
+      "change": "arm/sources.py split into arm/source_core.py and arm/source_adapters.py, with arm/sources.py kept as the facade",
+      "acceptance": {
+        "architecture_penalty": [
+          6,
+          5
+        ],
+        "architecture_findings": [
+          6,
+          5
+        ],
+        "resolved_findings": [
+          "large_module:arm.sources"
+        ],
+        "introduced_findings": [],
+        "operational_leaf_import": {
+          "loaded": [
+            4,
+            4
+          ],
+          "reentrant": [
+            0,
+            0
+          ]
+        },
+        "regression_tests": [
+          238,
+          245
+        ],
+        "regression_exit_codes": [
+          0,
+          0
+        ],
+        "benchmark_median_ms": [
+          338.66,
+          339.8
+        ],
+        "decision": "accepted",
+        "ci_run": "https://github.com/zopair/ARM/actions/runs/52758387507"
+      },
+      "archive": ".arm/versions/gen4-2026-12-30",
+      "fingerprint": {
+        "files": 145,
+        "sha256": "3050f8876160cfc141b147611c7e44b9146c1155835d4b7490ab025bcbe6230a"
+      }
+    }
+  ]
+}

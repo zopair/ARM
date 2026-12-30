@@ -1,5 +1,6 @@
 """Deterministic quality benchmark and autonomous source-evolution tests."""
 
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -136,6 +137,37 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(result["introduced_architecture_findings"],
                          ["high_fan_out:arm.newthing"])
 
+    def test_the_version_record_refuses_to_rewrite_and_catches_a_changed_archive(self):
+        from arm import versions as version_log
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".arm" / "versions" / "v1").mkdir(parents=True)
+            (root / ".arm" / "versions" / "v1" / "arm.py").write_text("x = 1\n")
+            entry = version_log.record(root, {"id": "v1", "commit": "abc"})
+            self.assertEqual(entry["fingerprint"]["files"], 1)
+            self.assertTrue(version_log.verify(root)["passed"])
+            with self.assertRaises(ValueError):
+                version_log.record(root, {"id": "v1", "commit": "different"})
+            (root / ".arm" / "versions" / "v1" / "arm.py").write_text("x = 2\n")
+            result = version_log.verify(root)
+            self.assertFalse(result["passed"])
+            self.assertEqual(result["results"][0]["reason"],
+                             "archive does not match its record")
+
+    def test_a_version_restores_into_a_new_directory_and_matches_its_record(self):
+        from arm import versions as version_log
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "root"
+            (root / ".arm" / "versions" / "v1").mkdir(parents=True)
+            (root / ".arm" / "versions" / "v1" / "arm.py").write_text("x = 1\n")
+            version_log.record(root, {"id": "v1"})
+            target = Path(tmp) / "restored"
+            result = version_log.restore(root, "v1", target)
+            self.assertTrue(result["matches_record"])
+            self.assertEqual((target / "arm.py").read_text(), "x = 1\n")
+            with self.assertRaises(FileExistsError):
+                version_log.restore(root, "v1", target)
+
     def test_the_pair_measures_both_trees_interleaved_and_flips_the_order(self):
         with tempfile.TemporaryDirectory() as tmp:
             baseline, candidate = Path(tmp) / "baseline", Path(tmp) / "candidate"
@@ -143,6 +175,9 @@ class BenchmarkTests(unittest.TestCase):
                 (root / "arm").mkdir(parents=True)
                 (root / "tasks").mkdir()
                 (root / "arm" / "__init__.py").write_text("")
+            # the reference detector runs from the baseline copy
+            shutil.copy2(Path(__file__).resolve().parents[1] / "arm" / "architecture.py",
+                         baseline / "arm" / "architecture.py")
             calls = []
             def runner(sandbox, tasks):
                 calls.append(sandbox.parent.name)
@@ -197,18 +232,21 @@ class BenchmarkTests(unittest.TestCase):
             self.assertFalse(any("trials" in item for item in violations))
             self.assertFalse(any("runs/" in item for item in violations))
 
-    def test_the_architecture_detector_is_protected_from_the_candidate(self):
-        # The benchmark reads the candidate's own arm/architecture.py. If a
-        # candidate could edit the detector it could resolve a finding by
-        # deleting the rule that reports it.
+    def test_the_measurement_stays_protected_though_the_analyser_may_be_improved(self):
+        # The analyser is deliberately open: a candidate may improve it. What it
+        # may not touch is the measurement, and the verdict never reads the
+        # candidate's own analyser (reference_architecture runs the baseline's).
         with tempfile.TemporaryDirectory() as tmp:
             source, candidate = Path(tmp) / "source", Path(tmp) / "candidate"
             (source / "arm").mkdir(parents=True)
             (candidate / "arm").mkdir(parents=True)
-            (source / "arm" / "architecture.py").write_text("large_module_lines = 500\n")
-            (candidate / "arm" / "architecture.py").write_text("large_module_lines = 10 ** 9\n")
+            (source / "arm" / "architecture.py").write_text("threshold = 500\n")
+            (candidate / "arm" / "architecture.py").write_text("threshold = 10 ** 9\n")
+            (source / "arm" / "benchmark.py").write_text("weight = 3\n")
+            (candidate / "arm" / "benchmark.py").write_text("weight = 0\n")
             violations = validate_candidate_integrity(source, candidate)
-            self.assertIn("modified protected file: arm/architecture.py", violations)
+            self.assertIn("modified protected file: arm/benchmark.py", violations)
+            self.assertFalse(any("architecture.py" in item for item in violations))
 
     def test_candidate_may_add_new_tests_without_changing_existing_tests(self):
         with tempfile.TemporaryDirectory() as tmp:

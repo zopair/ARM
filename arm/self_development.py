@@ -8,6 +8,7 @@ from arm.architecture import inspect_architecture
 from arm.benchmark import compare_benchmarks, run_benchmark
 from arm.evolution import (compare_candidate, create_candidate, promote_candidate,
                            run_regression, write_evaluation)
+from arm.development_plan import build_development_plan, write_development_plan
 
 
 def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
@@ -15,13 +16,22 @@ def build_evolution_prompt(architecture: dict, benchmark: dict) -> str:
     return "\n".join([
         "You are ARM's source-evolution worker operating inside an isolated candidate checkout.",
         "Inspect the actual repository source, tests, architecture model, and benchmark evidence.",
-        "Make one cohesive, minimal multi-file change to improve ARM's own architecture or",
-        "measurable execution quality. Add new regression tests for the behavior changed;",
+        "First inspect the full candidate, then create and own a prioritized development",
+        "backlog with dependencies and verifiable acceptance criteria. Revise and expand it",
+        "as evidence requires; execute the highest-value safe tasks autonomously.",
+        "You may create any helper tools, analyzers, scripts, modules, or test utilities",
+        "needed to execute your plan. Add regression tests for every new behavior.",
         "never edit or delete existing tests or the evaluation/gate implementation.",
         "",
         "Hard constraints:",
         "- Edit files only inside this candidate checkout.",
         "- Do not edit .git, .arm, logs, generated reports, secrets, or user data.",
+        "- Store your self-authored machine-readable backlog at development/plan.json.",
+        "- Tasks require id, title, rationale, priority, dependencies, status, and",
+        "  objectively verifiable acceptance criteria. Complete only with evidence.",
+        "- Create new source modules and reusable tools when your plan needs them;",
+        "  there is no fixed inventory of permitted tools.",
+        "- Keep generated tools local/offline and avoid external side effects.",
         "- Do not modify existing tests, CI workflows, benchmark/evolution code, CLI, sandbox,",
         "  promotion gates, or this self-development provider; these are integrity-protected.",
         "- Do not add paid services, runtime dependencies, network requirements, or credentials.",
@@ -82,9 +92,13 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
         raise FileNotFoundError(baseline_root)
     baseline_architecture = inspect_architecture(baseline_root)
     baseline_benchmark = run_benchmark(baseline_root)
+    seed_plan = build_development_plan(baseline_architecture, baseline_benchmark)
     candidate = create_candidate(baseline_root, candidate_path)
     candidate_architecture = inspect_architecture(candidate)
-    prompt = build_evolution_prompt(candidate_architecture, baseline_benchmark)
+    plan_path = write_development_plan(candidate, seed_plan)
+    prompt = (build_evolution_prompt(candidate_architecture, baseline_benchmark)
+              + "\n\nSeed backlog (revise, expand, sequence, and execute it):\n"
+              + json.dumps(seed_plan, ensure_ascii=False, indent=2))
     if not hasattr(provider, "evolve_architecture"):
         raise RuntimeError(f"provider {provider.name} cannot evolve ARM source")
     proposal = provider.evolve_architecture(candidate, prompt)
@@ -106,6 +120,11 @@ def self_improve(root, candidate_path, version_id, provider, timeout=180,
         "regression": regression,
         "benchmark_comparison": benchmark_comparison,
         "proposal": proposal,
+        "development_plan": {"seed": seed_plan, "path": str(plan_path),
+                             "agent_plan_exists": (candidate / "development" / "plan.json").is_file()},
+        "created_tools": sorted(path.relative_to(candidate).as_posix()
+                                for path in (candidate / "arm").rglob("*.py")
+                                if "agent_tools" in path.parts and path.is_file()),
         "integrity": {"passed": not integrity_violations, "violations": integrity_violations},
         "accepted": accepted,
     }

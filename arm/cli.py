@@ -176,6 +176,7 @@ def main(argv=None) -> int:
             print(f"self-improvement stopped: {exc}", file=sys.stderr)
             return 1
         print(f"source changes: {', '.join(result['proposal'].get('changed_files', []))}")
+        print(f"integrity: {'PASS' if result['integrity']['passed'] else 'FAIL'}")
         print(f"regression: {'PASS' if result['regression']['comparison']['accepted'] else 'FAIL'}")
         print(f"benchmark: {'IMPROVED' if result['benchmark_comparison']['improved'] else 'NO GAIN'}")
         print(f"decision: {'ACCEPT' if result['accepted'] else 'REJECT'}")

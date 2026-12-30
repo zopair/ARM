@@ -50,6 +50,18 @@ class EvolutionTests(unittest.TestCase):
             self.assertFalse((candidate / ".git").exists())
             self.assertFalse((candidate / "logs" / "attempts.jsonl").exists())
 
+    def test_existing_candidate_data_is_never_deleted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "source"
+            target = Path(tmp) / "candidate"
+            root.mkdir()
+            target.mkdir()
+            marker = target / "keep.txt"
+            marker.write_text("preserve")
+            with self.assertRaises(FileExistsError):
+                create_candidate(root, target)
+            self.assertEqual(marker.read_text(), "preserve")
+
     def test_regression_is_rejected_and_non_regression_can_be_promoted(self):
         baseline = {"passed": True, "returncode": 0, "duration_ms": 20}
         slower = {"passed": True, "returncode": 0, "duration_ms": 25}
@@ -57,6 +69,15 @@ class EvolutionTests(unittest.TestCase):
         self.assertFalse(compare_candidate(baseline, failed)["accepted"])
         self.assertFalse(compare_candidate(baseline, slower)["accepted"])
         self.assertTrue(compare_candidate(baseline, baseline)["accepted"])
+
+    def test_promotion_rejects_unsafe_version_identifiers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            candidate = Path(tmp) / "candidate"
+            root.mkdir()
+            candidate.mkdir()
+            with self.assertRaises(ValueError):
+                promote_candidate(root, candidate, "..")
 
     def test_promotion_keeps_versioned_recovery_copy(self):
         with tempfile.TemporaryDirectory() as tmp:

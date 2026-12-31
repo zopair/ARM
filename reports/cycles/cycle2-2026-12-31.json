@@ -1,0 +1,253 @@
+{
+  "cycle": "cycle2-2026-12-31",
+  "stages": [
+    {
+      "fields": {
+        "baseline": "/workspace/ARM",
+        "model": "gemini-3-flash-preview",
+        "plan": "/tmp/cycle2b/development/plan.json",
+        "provider": "openai_workspace",
+        "reference_fingerprint": {
+          "files": 63,
+          "sha256": "b1a41c7b4ee8a945231b4581fe0af4bb6dc19e4722012568a2cd4e39a4724f38"
+        },
+        "sha": "e23c8c165b4df0f6afaa5abc1f8deda118795cb3"
+      },
+      "stage": "prepare"
+    },
+    {
+      "fields": {
+        "path": "/tmp/cycle2b/development/plan.json",
+        "tasks": 4
+      },
+      "stage": "plan"
+    },
+    {
+      "fields": {
+        "changed": [
+          "arm/agent_tools/complexity_metrics.py",
+          "arm/analysis.py",
+          "arm/evidence.txt",
+          "arm/module.py",
+          "arm/ripper.py",
+          "arm/test_module.py",
+          "arm/test_ripper.py",
+          "development/plan.json",
+          "reports/evidence.json"
+        ],
+        "slices": 3
+      },
+      "stage": "evolve"
+    },
+    {
+      "fields": {
+        "benchmark": false,
+        "execution_proof": false,
+        "integrity": true,
+        "regression": true
+      },
+      "stage": "evaluate"
+    }
+  ],
+  "verdict": {
+    "accepted": false,
+    "archive": null,
+    "benchmark": {
+      "accepted": false,
+      "baseline": {
+        "architecture_penalty": 3,
+        "exact_matches": 2,
+        "median_duration_ms": 564.44,
+        "reuse_rate": 0.5,
+        "tasks_passed": 2
+      },
+      "candidate": {
+        "architecture_penalty": 3,
+        "exact_matches": 2,
+        "median_duration_ms": 521.62,
+        "reuse_rate": 0.5,
+        "tasks_passed": 2
+      },
+      "improved": false,
+      "introduced_architecture_findings": [],
+      "reasons": [
+        "no_measurable_improvement"
+      ],
+      "resolved_architecture_findings": [],
+      "structural_improvement": false,
+      "timing_gain_beats_baseline_spread": true
+    },
+    "evidence_sha": "e23c8c165b4df0f6afaa5abc1f8deda118795cb3",
+    "reasons": [
+      "agent_execution_unproven",
+      "no_measurable_improvement",
+      "benchmark_not_accepted"
+    ],
+    "tracks": {
+      "accepted": false,
+      "improved": true,
+      "measured": {
+        "memory": {
+          "after": {
+            "counts": {
+              "built": 3,
+              "reused": 0,
+              "tasks": 3
+            },
+            "evidence": {
+              "built": [
+                "T-1",
+                "T-2",
+                "T-3"
+              ],
+              "invalidated": [
+                {
+                  "reason": "no recorded digest",
+                  "task": "T-1"
+                }
+              ],
+              "reused": [],
+              "tampered": []
+            },
+            "metrics": {
+              "evidence_integrity": 1.0,
+              "reuse_rate": 0.0
+            },
+            "total": 0.0
+          },
+          "before": {
+            "counts": {
+              "built": 3,
+              "reused": 0,
+              "tasks": 3
+            },
+            "evidence": {
+              "built": [
+                "T-1",
+                "T-2",
+                "T-3"
+              ],
+              "invalidated": [
+                {
+                  "reason": "no recorded digest",
+                  "task": "T-1"
+                }
+              ],
+              "reused": [],
+              "tampered": []
+            },
+            "metrics": {
+              "evidence_integrity": 1.0,
+              "reuse_rate": 0.0
+            },
+            "total": 0.0
+          }
+        },
+        "plan": "/tmp/cycle2b/development/plan.json",
+        "planning": {
+          "after": {
+            "counts": {
+              "cancelled": 3,
+              "completed": 1,
+              "pending": 0,
+              "tasks": 4
+            },
+            "evidence": {
+              "actionable_findings": [
+                "dependency_cycle:arm.providers",
+                "large_module:arm.runner"
+              ],
+              "cancels_without_reason": [],
+              "completed_without_evidence": [],
+              "correct_cancels": [],
+              "executed": [
+                {
+                  "files": [
+                    "arm/agent_tools/complexity_metrics.py",
+                    "arm/analysis.py"
+                  ],
+                  "id": "CAP-001"
+                }
+              ],
+              "invented_targets": [],
+              "pending": [],
+              "protected_findings": [
+                "high_fan_out:arm.cli",
+                "large_module:arm.self_development"
+              ],
+              "wrong_cancels": [
+                "ARCH-001",
+                "ARCH-002",
+                "ARCH-003"
+              ]
+            },
+            "metrics": {
+              "cancellation": 0.0,
+              "discovery": 0.0,
+              "execution": 1.0,
+              "prioritisation": 0.0
+            },
+            "total": 0.25
+          },
+          "before": {
+            "counts": {
+              "cancelled": 3,
+              "completed": 1,
+              "pending": 0,
+              "tasks": 4
+            },
+            "evidence": {
+              "actionable_findings": [
+                "dependency_cycle:arm.providers",
+                "large_module:arm.runner"
+              ],
+              "cancels_without_reason": [],
+              "completed_without_evidence": [
+                {
+                  "evidence": [
+                    "arm/agent_tools/complexity_metrics.py",
+                    "arm/analysis.py",
+                    "tests/test_complexity_metrics.py"
+                  ],
+                  "id": "CAP-001"
+                }
+              ],
+              "correct_cancels": [],
+              "executed": [],
+              "invented_targets": [],
+              "pending": [],
+              "protected_findings": [
+                "high_fan_out:arm.cli",
+                "large_module:arm.self_development"
+              ],
+              "wrong_cancels": [
+                "ARCH-001",
+                "ARCH-002",
+                "ARCH-003"
+              ]
+            },
+            "metrics": {
+              "cancellation": 0.0,
+              "discovery": 0.0,
+              "execution": 0.0,
+              "prioritisation": 0.0
+            },
+            "total": 0.0
+          }
+        }
+      },
+      "memory": {
+        "after": 0.0,
+        "before": 0.0
+      },
+      "planning": {
+        "after": 0.25,
+        "before": 0.0
+      },
+      "reasons": [
+        "benchmark_not_accepted"
+      ]
+    },
+    "verify": null
+  }
+}

@@ -51,6 +51,13 @@ class ApplyTest(unittest.TestCase):
             self.assertEqual(len(result["refused"]), 3)
             self.assertFalse((Path(tmp) / "arm" / "benchmark.py").exists())
 
+    def test_the_protected_list_is_the_gates_own_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for relative in ("arm/evolution.py", "arm/tracks.py", "arm/import_probe.py",
+                             "arm/providers/opencode.py", "requirements-dev.txt"):
+                with self.assertRaises(WorkspaceWriteError, msg=relative):
+                    check_path(relative, tmp)
+
     def test_a_path_that_escapes_the_workspace_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             for bad in ("../outside.py", "/etc/passwd", "arm/../../escape.py"):

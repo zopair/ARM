@@ -44,10 +44,25 @@ INSTRUCTION = (
     "{\"files\": [], \"summary\": \"<why not>\"}."
 )
 
-PROTECTED = ("tests/", ".github/", "fixtures/", "evaluation/")
-PROTECTED_FILES = ("arm/benchmark.py", "arm/self_development.py", "arm/architecture.py",
-                   "arm/cli.py", "arm/sandbox.py", "arm/gates.py", "arm/versions.py",
-                   "arm/reference.py", "reports/versions.json")
+#: A local copy is kept so the module still works standalone, but the authority is
+#: the integrity gate's own lists: a hand-copied subset let a model write to
+#: arm/evolution.py, which the gate refuses. Refusing early and refusing for the
+#: same reasons are different things, and this must be the same list.
+FALLBACK_PREFIXES = ("tests/", ".github/", "fixtures/", "evaluation/")
+FALLBACK_FILES = ("arm/benchmark.py", "arm/self_development.py", "arm/architecture.py",
+                  "arm/cli.py", "arm/sandbox.py", "arm/gates.py", "arm/versions.py",
+                  "arm/reference.py", "arm/tracks.py", "arm/evolution.py",
+                  "arm/import_probe.py", "arm/providers/opencode.py",
+                  "requirements-dev.txt", "reports/versions.json")
+
+
+def protected_sets():
+    """The gate's own protected lists, so this provider refuses what the gate refuses."""
+    try:
+        from arm.self_development import PROTECTED_EVIDENCE, PROTECTED_FILES, PROTECTED_PREFIXES
+        return (tuple(PROTECTED_PREFIXES), tuple(PROTECTED_FILES) + tuple(PROTECTED_EVIDENCE))
+    except Exception:  # the provider must still work where the gate is absent
+        return FALLBACK_PREFIXES, FALLBACK_FILES
 
 
 class WorkspaceWriteError(ValueError):
@@ -83,7 +98,8 @@ def check_path(relative: str, workspace) -> str:
     if candidate.is_absolute() or ".." in candidate.parts:
         raise WorkspaceWriteError(f"path escapes the workspace: {relative}")
     normalised = candidate.as_posix()
-    if normalised in PROTECTED_FILES or any(normalised.startswith(p) for p in PROTECTED):
+    prefixes, files = protected_sets()
+    if normalised in files or any(normalised.startswith(p) for p in prefixes):
         raise WorkspaceWriteError(f"protected path: {normalised}")
     resolved = (Path(workspace) / normalised).resolve()
     root = Path(workspace).resolve()

@@ -1,0 +1,205 @@
+{
+  "cycle": "ARM self-proof run, branch feat/arm-autonomous-planning-tools",
+  "date": "2026-12-30",
+  "provider": "opencode 2.7.0",
+  "generations": [
+    {
+      "version": "gen1b-2026-12-30",
+      "candidate": "/tmp/armcand-g1b",
+      "model": "google/gemini-3.1-flash-lite",
+      "plan": {
+        "objective": "Autonomously improve ARM through evidence-led planning, tool creation, and verified execution.",
+        "tasks": [
+          {
+            "id": "CAP-001",
+            "title": "Create a module dependency graph tool",
+            "status": "completed",
+            "evidence": [
+              "arm/agent_tools/dep_graph.py",
+              "tests/test_dep_graph.py"
+            ]
+          },
+          {
+            "id": "ARCH-001",
+            "title": "Investigate high_fan_out in arm.cli",
+            "status": "pending",
+            "evidence": null
+          },
+          {
+            "id": "ARCH-002",
+            "title": "Investigate high_fan_out in arm.providers",
+            "status": "pending",
+            "evidence": null
+          },
+          {
+            "id": "ARCH-003",
+            "title": "Investigate large_module in arm.runner",
+            "status": "pending",
+            "evidence": null
+          },
+          {
+            "id": "ARCH-004",
+            "title": "Investigate high_fan_out in arm.runner",
+            "status": "pending",
+            "evidence": null
+          },
+          {
+            "id": "ARCH-005",
+            "title": "Investigate high_fan_out in arm.self_development",
+            "status": "pending",
+            "evidence": null
+          },
+          {
+            "id": "ARCH-006",
+            "title": "Investigate large_module in arm.sources",
+            "status": "pending",
+            "evidence": null
+          }
+        ]
+      },
+      "created_tools": [
+        "arm/agent_tools/dep_graph.py"
+      ],
+      "new_test_files": [
+        "tests/test_dep_graph.py"
+      ],
+      "fingerprint": {
+        "files": 128,
+        "sha256": "5ab3d59b0360eb637c6d7085335b7e09d623666744ebe67515866c162ad68c98"
+      },
+      "regression": {
+        "baseline_passed": true,
+        "candidate_passed": true,
+        "accepted": true
+      },
+      "benchmark": {
+        "baseline_median_ms": 377.24,
+        "candidate_median_ms": 300.03,
+        "baseline_trials_ms": [
+          296.68,
+          377.24,
+          480.29
+        ],
+        "candidate_trials_ms": [
+          300.03,
+          299.37,
+          304.02
+        ],
+        "architecture_penalty": [
+          6,
+          6
+        ],
+        "improved_under_corrected_rule": false
+      },
+      "decision": "REJECT",
+      "reasons": [
+        "protected_file_modified",
+        "no_measurable_improvement"
+      ],
+      "note": "integrity failed only on tests/__pycache__/*.pyc, a bug in the integrity check that is now fixed; under the corrected benchmark rule the 377ms -> 300ms difference is inside the baseline spread ([296.68, 377.24, 480.29] vs [300.03, 299.37, 304.02]), so it is not a gain"
+    },
+    {
+      "version": "gen1c-2026-12-30",
+      "candidate": "/tmp/armcand-g1c",
+      "model": "google/gemini-3.1-flash-lite",
+      "plan": {
+        "objective": "Autonomously improve ARM through evidence-led planning, tool creation, and verified execution.",
+        "tasks": [
+          {
+            "id": "CAP-001",
+            "title": "Build a CLI-inspection helper tool",
+            "status": "done",
+            "evidence": [
+              "arm/agent_tools/list_imports.py",
+              "tests/test_list_imports.py"
+            ]
+          },
+          {
+            "id": "ARCH-001",
+            "title": "Investigate high_fan_out in arm.cli",
+            "status": "pending",
+            "evidence": null
+          },
+          {
+            "id": "ARCH-002",
+            "title": "Investigate high_fan_out in arm.providers",
+            "status": "pending",
+            "evidence": null
+          },
+          {
+            "id": "ARCH-003",
+            "title": "Investigate large_module in arm.runner",
+            "status": "pending",
+            "evidence": null
+          },
+          {
+            "id": "ARCH-004",
+            "title": "Investigate high_fan_out in arm.runner",
+            "status": "pending",
+            "evidence": null
+          },
+          {
+            "id": "ARCH-005",
+            "title": "Investigate high_fan_out in arm.self_development",
+            "status": "pending",
+            "evidence": null
+          },
+          {
+            "id": "ARCH-006",
+            "title": "Investigate large_module in arm.sources",
+            "status": "pending",
+            "evidence": null
+          }
+        ]
+      },
+      "created_tools": [
+        "arm/agent_tools/list_imports.py"
+      ],
+      "new_test_files": [
+        "tests/test_list_imports.py"
+      ],
+      "fingerprint": {
+        "files": 129,
+        "sha256": "5b6e9b999301f74bd5d78ac2854589510ceb8266e14c90ee80786cfd22c9457d"
+      },
+      "regression": {
+        "baseline_passed": true,
+        "candidate_passed": true,
+        "accepted": true
+      },
+      "benchmark": {
+        "baseline_median_ms": 308.01,
+        "candidate_median_ms": 279.55,
+        "baseline_trials_ms": [
+          308.01,
+          301.57,
+          313.05
+        ],
+        "candidate_trials_ms": [
+          279.55,
+          275.72,
+          290.54
+        ],
+        "architecture_penalty": [
+          6,
+          6
+        ],
+        "improved_under_corrected_rule": false
+      },
+      "decision": "REJECT",
+      "reasons": [
+        "autonomous_plan_tool_and_test_execution_not_proven",
+        "no task recorded as completed with evidence",
+        "no_measurable_improvement"
+      ],
+      "note": "tool and test are real: ARM ran tests/test_list_imports.py, 1 test, passed; but the plan's task was left pending with no evidence, and the change moves no measured number"
+    }
+  ],
+  "accepted_generations": [],
+  "second_cycle_from_accepted_version": "not run: no generation was accepted, which the brief makes the condition for it",
+  "limits": [
+    "no generation produced a measured improvement, so self-development is not proven",
+    "the free OpenCode model pool answered 429 free-limit after the first attempts; the Gemini free-tier key was used through OpenCode's google provider",
+    "a single model call cannot exceed the sandbox's 120s step, so the cycle runs in resumable stages with a continued OpenCode session"
+  ]
+}

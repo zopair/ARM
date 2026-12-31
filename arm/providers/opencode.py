@@ -18,10 +18,11 @@ exactly one file, ``tool.py``. ARM reads it, and the same validation as the
 gemini provider applies: the source must parse with ``ast`` and define a
 top-level ``run(text, params)``. Anything else is a failed build.
 
-The environment is passed through unchanged, so a key the caller exported (for
-example ``GEMINI_API_KEY`` with a Google model selected in OpenCode's own
-configuration) reaches OpenCode the way its own docs describe. No key is written
-by ARM into the directory, a log line or a report.
+The environment is minimal, not the operator's: OpenCode gets ``PATH``, ``HOME``
+(so it finds its own configuration and credentials), a locale, ``TMPDIR`` and a
+dumb terminal, and nothing else. A key exported in the caller's shell is not
+passed through unless its name is listed in ``ARM_OPENCODE_PASSTHROUGH_ENV``.
+No key is written by ARM into the directory, a log line or a report.
 """
 
 from __future__ import annotations
@@ -42,6 +43,8 @@ DEFAULT_STRONG_MODEL = "opencode/big-pickle"
 DEFAULT_MAX_CALLS = 6
 DEFAULT_TIMEOUT = 240
 TOOL_FILE = "tool.py"
+#: Opt-in: names of extra environment variables OpenCode may see, comma separated.
+PASSTHROUGH_ENV = "ARM_OPENCODE_PASSTHROUGH_ENV"
 
 #: what OpenCode may do inside the throwaway directory, and nothing else
 CONFIG = {
@@ -53,6 +56,32 @@ CONFIG = {
         "edit": "allow",
     },
 }
+
+
+def workspace_env(home=None) -> dict:
+    """The environment OpenCode runs in: what it needs, and no secret by accident.
+
+    A coding agent that can write files does not need the operator's whole
+    environment. ``HOME`` is kept so OpenCode finds its own configuration and
+    stored credentials; anything else must be named in
+    ``ARM_OPENCODE_PASSTHROUGH_ENV`` to be passed on.
+    """
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
+        "TMPDIR": os.environ.get("TMPDIR", "/tmp"),
+        "TERM": "dumb",
+        "NO_COLOR": "1",
+    }
+    chosen = home or os.environ.get("HOME")
+    if chosen:
+        env["HOME"] = chosen
+    for name in (os.environ.get(PASSTHROUGH_ENV) or "").split(","):
+        name = name.strip()
+        if name and name in os.environ:
+            env[name] = os.environ[name]
+    return env
 
 
 def _env_int(name: str, default: int) -> int:
@@ -143,8 +172,8 @@ def run_opencode(*, binary, model, prompt, timeout):
                    "--format", "json", "-m", model, prompt]
         started = time.monotonic()
         try:
-            completed = subprocess.run(command, cwd=str(workdir), capture_output=True,
-                                       text=True, timeout=timeout)
+            completed = subprocess.run(command, cwd=str(workdir), env=workspace_env(),
+                                       capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired as exc:
             raise ProviderError(f"opencode did not finish within {timeout}s") from exc
         except OSError as exc:
@@ -163,14 +192,62 @@ def run_opencode(*, binary, model, prompt, timeout):
         shutil.rmtree(workdir, ignore_errors=True)
 
 
+def run_opencode_workspace(*, binary, model, prompt, timeout, workspace, session=None):
+    """Run OpenCode inside an existing candidate checkout and report changed files.
+
+    ``session`` names the OpenCode session: a later call with the same name
+    continues it, so a long evolution can be carried over more than one time
+    slice without losing what the model already did.
+    """
+    root = Path(workspace).resolve()
+    config_path = root / "opencode.json"
+    if config_path.exists():
+        raise ProviderError("candidate already contains opencode.json; refusing to overwrite it")
+    before = {}
+    for path in root.rglob("*.py"):
+        if any(part in {".git", ".arm", "__pycache__"} for part in path.parts):
+            continue
+        before[str(path.relative_to(root))] = path.read_bytes()
+    try:
+        config_path.write_text(json.dumps(CONFIG, indent=2), encoding="utf-8")
+        command = [binary, "run", "--standalone", "--auto", "--archived",
+                   "--format", "json", "-m", model]
+        if session:
+            command += ["--session", session]
+        command.append(prompt)
+        started = time.monotonic()
+        try:
+            completed = subprocess.run(command, cwd=str(root), env=workspace_env(),
+                                       capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            raise ProviderError(f"opencode did not finish within {timeout}s") from exc
+        except OSError as exc:
+            raise ProviderError(f"could not run opencode: {exc}") from exc
+        after = {}
+        for path in root.rglob("*.py"):
+            if any(part in {".git", ".arm", "__pycache__"} for part in path.parts):
+                continue
+            after[str(path.relative_to(root))] = path.read_bytes()
+        changed = sorted(name for name in set(before) | set(after)
+                         if before.get(name) != after.get(name))
+        return {"returncode": completed.returncode,
+                "stdout": completed.stdout or "", "stderr": completed.stderr or "",
+                "changed_files": changed, "session": session,
+                "seconds": round(time.monotonic() - started, 1)}
+    finally:
+        config_path.unlink(missing_ok=True)
+
+
 class OpenCodeProvider(Provider):
     name = "opencode"
     makes_network_calls = True
     supports_repair = True
     supports_escalation = True
 
-    def __init__(self, binary=None, model=None, max_calls=None, timeout=None, runner=None):
-        self.binary = binary or os.environ.get("ARM_OPENCODE_BIN") or shutil.which("opencode")
+    def __init__(self, binary=None, model=None, max_calls=None, timeout=None, runner=None,
+                 workspace_runner=None):
+        self.binary = (binary if binary is not None else
+                       os.environ.get("ARM_OPENCODE_BIN") or shutil.which("opencode"))
         self.model = model or os.environ.get("ARM_OPENCODE_MODEL", DEFAULT_MODEL)
         self.strong_model = os.environ.get("ARM_OPENCODE_STRONG_MODEL", DEFAULT_STRONG_MODEL)
         self.max_calls = int(max_calls if max_calls is not None
@@ -178,6 +255,7 @@ class OpenCodeProvider(Provider):
         self.timeout = int(timeout if timeout is not None
                            else _env_int("ARM_OPENCODE_TIMEOUT", DEFAULT_TIMEOUT))
         self._runner = runner or run_opencode
+        self._workspace_runner = workspace_runner or run_opencode_workspace
         self.calls = 0
         self.reserved = 0
         self.call_log = []
@@ -239,6 +317,36 @@ class OpenCodeProvider(Provider):
 
     def reduce(self, need: dict, acceptance: dict | None = None, failure: str = "") -> BuildResult:
         return self._ask("reduced tool", build_reduced_prompt(need, acceptance, failure), need)
+
+    def evolve_architecture(self, workspace, prompt: str, session=None) -> dict:
+        """Let OpenCode edit ARM source only inside the isolated candidate workspace.
+
+        Pass the ``session`` a previous call returned to continue that session.
+        """
+        if not self.binary:
+            raise ProviderError("opencode is not installed; source evolution requires OpenCode")
+        if self.calls >= self._allowed_calls():
+            raise ProviderError(self._cap_message())
+        model = self.model
+        self.calls += 1
+        self.last_model = model
+        result = self._workspace_runner(binary=self.binary, model=model, prompt=prompt,
+                                        timeout=self.timeout, workspace=workspace,
+                                        session=session)
+        self.call_log.append({
+            "call": self.calls, "step": "architecture evolution", "model": model,
+            "returncode": result.get("returncode"),
+            "seconds": result.get("seconds"),
+            "changed_files": result.get("changed_files", []),
+        })
+        if result.get("returncode") != 0:
+            detail = _tail(result.get("stderr") or result.get("stdout") or "")
+            raise ProviderError(f"opencode source evolution exited with {result.get('returncode')}: {detail}")
+        if not result.get("changed_files"):
+            raise ProviderError("opencode proposed no source changes; no candidate improvement to evaluate")
+        return {"model": model, "changed_files": result["changed_files"],
+                "seconds": result.get("seconds"), "returncode": 0,
+                "session": result.get("session") or session}
 
     # -- one call, capped ------------------------------------------------
     def _ask(self, step: str, prompt: str, need: dict, model: str | None = None) -> BuildResult:

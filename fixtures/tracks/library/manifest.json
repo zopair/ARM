@@ -1,0 +1,9 @@
+{
+  "about": "One tool whose recorded digest matches its file, one whose file has changed since the evidence was recorded.",
+  "tools": [
+    {"name": "dedupe_lines", "path": "tools/dedupe_lines.py", "code_sha256": "0a39f240ddbe214e3abba4a8c41f1398b068188d114273c109e08ff8df48fd8a",
+     "evidence": "tests/test_tools_dedupe.py::test_dedupes", "built_at": "2026-12-29"},
+    {"name": "table_from_html", "path": "tools/table_from_html.py", "code_sha256": "47a037f0e357627966513a9326e36c588ce96ce1a0dcc13f8bc7c17dd1dcf182",
+     "evidence": "tests/test_tools_table.py::test_table", "built_at": "2026-12-27"}
+  ]
+}

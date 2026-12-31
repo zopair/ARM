@@ -1,0 +1,72 @@
+{
+  "cycle": "cycle3-2026-12-31",
+  "stages": [
+    {
+      "fields": {
+        "baseline": "/workspace/ARM",
+        "model": "gemini-3-flash-preview",
+        "plan": "/tmp/cycle3/development/plan.json",
+        "previous_cycle_evidence": "cycle2 decision reasons fed into the prompt",
+        "provider": "openai_workspace",
+        "reference_fingerprint": {
+          "files": 63,
+          "sha256": "b1a41c7b4ee8a945231b4581fe0af4bb6dc19e4722012568a2cd4e39a4724f38"
+        },
+        "sha": "fba9ed1df85ae2a4454d122569aeb11537bfae29"
+      },
+      "stage": "prepare"
+    },
+    {
+      "fields": {
+        "path": "/tmp/cycle3/development/plan.json",
+        "tasks": 4
+      },
+      "stage": "plan"
+    },
+    {
+      "fields": {
+        "changed": [
+          "arm/agent_tools/performance_stats.py",
+          "arm/grep.py",
+          "arm/logs.py",
+          "arm/test_grep.py",
+          "development/plan.json",
+          "task_evidence.md"
+        ],
+        "slices": 2
+      },
+      "stage": "evolve"
+    },
+    {
+      "fields": {
+        "benchmark": false,
+        "execution_proof": false,
+        "integrity": true,
+        "regression": true
+      },
+      "stage": "evaluate"
+    }
+  ],
+  "verdict": {
+    "accepted": false,
+    "archive": null,
+    "benchmark": {
+      "accepted": false,
+      "reasons": [
+        "candidate_benchmark_crashed: AttemptLog.append() got an unexpected keyword argument 'provider'"
+      ]
+    },
+    "evidence_sha": "fba9ed1df85ae2a4454d122569aeb11537bfae29",
+    "reasons": [
+      "agent_execution_unproven",
+      "candidate_benchmark_crashed"
+    ],
+    "tracks": {
+      "accepted": false,
+      "reasons": [
+        "benchmark_not_accepted"
+      ]
+    },
+    "verify": null
+  }
+}

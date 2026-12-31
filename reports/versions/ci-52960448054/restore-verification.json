@@ -1,0 +1,47 @@
+{
+  "archive_integrity": {
+    "files": 3,
+    "mismatched": []
+  },
+  "candidate_test_on_restored_tree": {
+    "command": "python -m unittest tests.test_parallel_gates",
+    "result": "OK",
+    "tests": 7
+  },
+  "changes_against_base": [
+    "M arm/run_state.py",
+    "?? arm/agent_tools/parallel_gates.py",
+    "?? tests/test_parallel_gates.py"
+  ],
+  "core_suite_on_restored_tree": {
+    "command": "python -m unittest discover -s tests",
+    "result": "OK",
+    "skipped": 3,
+    "tests": 401
+  },
+  "method": {
+    "applied": "each file from the archive's files/ directory, at its repository path",
+    "archive_source": "reports/versions/ci-52960448054 copied out of the clone before checkout",
+    "clean_clone": "git clone --branch feat/forensic-repair-2026-12-31 https://github.com/zopair/ARM.git /tmp/restore-clone",
+    "restored_base": "1a0a3e2c58d29c8ab650c1e8550b04dc7e81ffae"
+  },
+  "missing_files": [],
+  "restored_files": {
+    "arm/agent_tools/parallel_gates.py": {
+      "matches_manifest": true,
+      "sha256": "468e62a0dbabc798f8cea34d0d41bd75051e6a2526399f5b72473f0a12f2b005"
+    },
+    "arm/run_state.py": {
+      "matches_manifest": true,
+      "sha256": "2c0cf2c16c5ef201f1038d6a3e0c0b00d5b1b0f919657ebb69811c9b0a08a32f"
+    },
+    "tests/test_parallel_gates.py": {
+      "matches_manifest": true,
+      "sha256": "97e17be8293fd05c6e0d4b87f9f87c0d2477ff16758fd353fdb5d67ee33d11a5"
+    }
+  },
+  "unexpected_changes": [],
+  "verdict": "restored tree reproduces the accepted files byte for byte and passes the suite",
+  "verified_at": "2026-12-31T14:21:09+02:00",
+  "version_id": "ci-52960448054"
+}

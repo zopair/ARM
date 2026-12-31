@@ -27,12 +27,20 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Run the example tasks through the entry point
         run: python -m arm run-all tasks
+      - name: Run the offline quality benchmark
+        run: python -m arm benchmark
 
   code-writing-layer:
-    # OpenCode writes the tool; ARM gates it. Installed at run time, pinned.
-    # Kept in its own job so the test matrix does not pay for the download.
+    # OpenCode writes the tool; ARM independently gates source changes.
+    # The free-model probe runs once per PR revision in an ephemeral workspace.
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the promotion gates
+        run: python -m pip install -r requirements-dev.txt
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -40,3 +48,43 @@ jobs:
         run: npm install -g @opencode/cli@2.7.0
       - name: Show the OpenCode version
         run: opencode --version
+      - name: Exercise one real source-evolution cycle with the free model
+        id: source-evolution
+        continue-on-error: true
+        # The free model needs a longer call than the 240s default on a bigger
+        # tree; this is an operational allowance, not a change to any gate.
+        env:
+          ARM_OPENCODE_TIMEOUT: "900"
+        run: |
+          python -m arm --provider opencode self-improve "$RUNNER_TEMP/arm-candidate" \
+            --version "ci-${GITHUB_RUN_ID}" --timeout 180
+      - name: Report source-evolution evidence
+        if: always()
+        run: |
+          report="reports/self-improvement-ci-${GITHUB_RUN_ID}.json"
+          if [ -f "$report" ]; then
+            cat "$report"
+          else
+            echo "No evaluation report was produced; inspect the source-evolution step above."
+          fi
+      - name: Publish the cycle verdict in the run summary
+        if: always()
+        # A green run means the tests passed. It does not mean a candidate was
+        # accepted, and this step says so in the run itself.
+        run: |
+          report="reports/self-improvement-ci-${GITHUB_RUN_ID}.json"
+          PYTHONPATH=. python evaluation/cycle_summary.py "$report" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+          if [ ! -f "$report" ]; then
+            echo "::error::The agent run produced no report at all; this is not a successful cycle."
+            exit 1
+          fi
+      - name: Keep the candidate and its report as artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-development-cycle-${{ github.run_id }}
+          if-no-files-found: warn
+          path: |
+            reports/self-improvement-ci-*.json
+            ${{ runner.temp }}/arm-candidate/**
+          retention-days: 14

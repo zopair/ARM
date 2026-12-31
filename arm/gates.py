@@ -101,6 +101,19 @@ def _run(command, cache, timeout=GATE_TIMEOUT):
     return completed.returncode, output
 
 
+def _missing_tool(tool_path, name: str) -> "Gate | None":
+    """A gate on a file that is not there is a failed gate, never an exception.
+
+    Callers batch gates, sometimes in parallel: an exception here cancels the batch
+    and leaves the run with no verdict at all. Worse, a gate that returns success for
+    a path it never read is a gate that passed nothing.
+    """
+    path = Path(tool_path)
+    if not path.is_file():
+        return Gate(name, False, "", f"tool file does not exist: {path.name}")
+    return None
+
+
 def _readable_copy(tool_path, cache) -> Path:
     copy = Path(cache) / Path(tool_path).name
     copy.write_bytes(Path(tool_path).read_bytes())
@@ -109,6 +122,9 @@ def _readable_copy(tool_path, cache) -> Path:
 
 
 def ruff_gate(tool_path) -> Gate:
+    missing = _missing_tool(tool_path, "ruff")
+    if missing is not None:
+        return missing
     with tempfile.TemporaryDirectory(prefix="arm-ruff-") as cache:
         copy = _readable_copy(tool_path, cache)
         checks = ((["check", "--no-cache", str(copy)], "ruff check"),
@@ -121,6 +137,9 @@ def ruff_gate(tool_path) -> Gate:
 
 
 def bandit_gate(tool_path) -> Gate:
+    missing = _missing_tool(tool_path, "bandit")
+    if missing is not None:
+        return missing
     with tempfile.TemporaryDirectory(prefix="arm-bandit-") as cache:
         code, output = _run(_resolve("bandit") + ["-q", "-f", "txt", str(tool_path)], cache)
     if code != 0:

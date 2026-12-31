@@ -95,3 +95,52 @@ class ConsistencyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SkippedStageTest(unittest.TestCase):
+    """A rejected candidate is a finished cycle with stages that did not run."""
+
+    def _rejected(self):
+        record = CycleRecord("cycle-rejected")
+        record.stage("prepare", sha="abc")
+        record.stage("plan", tasks=3)
+        record.stage("evolve", changed=["arm/x.py"])
+        record.stage("evaluate", integrity=True, benchmark=False)
+        record.skip("archive", "candidate rejected: benchmark did not accept it")
+        record.skip("verify", "nothing archived, so nothing to restore")
+        record.verdict(False, ["no_measurable_improvement"], benchmark={"accepted": False},
+                       tracks={"accepted": False}, evidence_sha="abc")
+        return record
+
+    def test_a_rejection_with_explained_skips_is_a_complete_record(self):
+        result = replay(self._rejected().to_dict())
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["missing"], [])
+        self.assertEqual([item["stage"] for item in result["skipped"]], ["archive", "verify"])
+        self.assertEqual(result["unexplained_skips"], [])
+
+    def test_an_unexplained_skip_is_not_a_complete_record(self):
+        record = self._rejected()
+        record.data["stages"][-1]["reason"] = "   "
+        result = replay(record.to_dict())
+        self.assertFalse(result["complete"])
+        self.assertIn("verify", result["unexplained_skips"])
+        self.assertIn("stage_skipped_without_a_reason: verify",
+                      inconsistencies(record.to_dict()))
+
+    def test_a_record_that_simply_stops_is_not_complete(self):
+        record = CycleRecord("cycle-stops")
+        record.stage("prepare", sha="abc")
+        record.stage("plan")
+        record.verdict(False, ["stopped"], evidence_sha="abc")
+        result = replay(record.to_dict())
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["missing"], ["evolve", "evaluate", "archive", "verify"])
+
+    def test_a_skipped_archive_cannot_sit_under_an_acceptance(self):
+        record = self._rejected()
+        record.data["verdict"]["accepted"] = True
+        record.data["verdict"]["benchmark"] = {"accepted": True}
+        problems = inconsistencies(record.to_dict())
+        self.assertIn("accepted_without_an_archive", problems)
+        self.assertIn("accepted_without_a_restore_check", problems)

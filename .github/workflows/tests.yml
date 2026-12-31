@@ -67,6 +67,17 @@ jobs:
           else
             echo "No evaluation report was produced; inspect the source-evolution step above."
           fi
+      - name: Publish the cycle verdict in the run summary
+        if: always()
+        # A green run means the tests passed. It does not mean a candidate was
+        # accepted, and this step says so in the run itself.
+        run: |
+          report="reports/self-improvement-ci-${GITHUB_RUN_ID}.json"
+          PYTHONPATH=. python evaluation/cycle_summary.py "$report" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+          if [ ! -f "$report" ]; then
+            echo "::error::The agent run produced no report at all; this is not a successful cycle."
+            exit 1
+          fi
       - name: Keep the candidate and its report as artifacts
         if: always()
         uses: actions/upload-artifact@v4

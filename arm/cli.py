@@ -394,6 +394,14 @@ def main(argv=None) -> int:
             record.stage("archive", archive_id=result["archive"].get("id"),
                          files=result["archive"].get("files"),
                          fingerprint=result["archive"].get("fingerprint"))
+        else:
+            record.skip("archive", "candidate rejected: nothing was accepted, so nothing "
+                                   "was archived")
+        if result.get("restore"):
+            record.stage("verify", restored=result["restore"].get("restored"),
+                         fingerprint=result["restore"].get("fingerprint"))
+        else:
+            record.skip("verify", "nothing was archived, so there was nothing to restore")
         record.verdict(result["accepted"],
                        result.get("decision_reasons") or result.get("reasons") or [],
                        benchmark=result["benchmark_comparison"],

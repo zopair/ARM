@@ -33,7 +33,20 @@ class CycleRecord:
     def stage(self, name: str, **fields) -> dict:
         if name not in STAGES:
             raise CycleRecordError(f"unknown stage {name!r}; known: {', '.join(STAGES)}")
-        entry = {"stage": name, "fields": fields}
+        entry = {"stage": name, "fields": fields, "skipped": False}
+        self.data["stages"].append(entry)
+        return entry
+
+    def skip(self, name: str, reason: str) -> dict:
+        """Record a stage that did not run, and why.
+
+        A rejected candidate is never archived, so archive and verify do not happen.
+        Saying that in the record is different from leaving the stages out: a reader
+        can tell a finished cycle with a refusal from a record that stopped halfway.
+        """
+        if name not in STAGES:
+            raise CycleRecordError(f"unknown stage {name!r}; known: {', '.join(STAGES)}")
+        entry = {"stage": name, "fields": {}, "skipped": True, "reason": str(reason or "")}
         self.data["stages"].append(entry)
         return entry
 
@@ -66,16 +79,26 @@ def load(path) -> dict:
 
 
 def replay(record: dict) -> dict:
-    """What a reviewer needs: which stages happened, in order, and what is missing."""
-    stages = [entry.get("stage") for entry in record.get("stages", [])]
+    """What a reviewer needs: which stages happened, in order, what was skipped and why.
+
+    ``complete`` means every stage is accounted for — run or explicitly skipped with a
+    reason — in order, with a verdict. A record that simply stops is not complete.
+    """
+    entries = [entry for entry in record.get("stages", []) if isinstance(entry, dict)]
+    stages = [entry.get("stage") for entry in entries]
     known = [name for name in stages if name in STAGES]
     missing = [name for name in STAGES if name not in stages]
+    skipped = [{"stage": entry.get("stage"), "reason": entry.get("reason") or ""}
+               for entry in entries if entry.get("skipped")]
+    unexplained = [item["stage"] for item in skipped if not item["reason"].strip()]
     out_of_order = [name for index, name in enumerate(known)
                     if STAGES.index(name) < max((STAGES.index(prior)
                                                  for prior in known[:index]), default=-1)]
+    complete = (not missing and not out_of_order and not unexplained
+                and record.get("verdict") is not None)
     return {"cycle": record.get("cycle"), "stages": known, "missing": missing,
-            "out_of_order": out_of_order,
-            "complete": not missing and not out_of_order and record.get("verdict") is not None}
+            "skipped": skipped, "unexplained_skips": unexplained,
+            "out_of_order": out_of_order, "complete": complete}
 
 
 def inconsistencies(record: dict) -> list[str]:
@@ -99,6 +122,9 @@ def inconsistencies(record: dict) -> list[str]:
             problems.append("accepted_without_a_restore_check")
         if "verify" not in stages:
             problems.append("accepted_without_a_verify_stage")
+    for entry in record.get("stages", []):
+        if entry.get("skipped") and not str(entry.get("reason") or "").strip():
+            problems.append("stage_skipped_without_a_reason: " + str(entry.get("stage")))
     if verdict and not verdict.get("accepted") and not verdict.get("reasons"):
         problems.append("rejected_without_a_reason")
     # Every result has to say which version produced it, and that version has to be

@@ -140,3 +140,54 @@ def inconsistencies(record: dict) -> list[str]:
         elif recorded and evidence != recorded:
             problems.append("verdict_from_another_version")
     return problems
+
+
+def from_result(cycle_id: str, result: dict, prepared: dict | None = None) -> CycleRecord:
+    """Build the record from what a cycle actually returned, one-shot or staged.
+
+    The one-shot path used to write only the stages it happened to have in a state
+    file, so its records read as records that stopped halfway. Everything needed is
+    in the result: the plan it built, the change it made, the evaluation it ran and
+    the verdict. A stage is recorded when the evidence for it exists, and skipped
+    with a reason when it does not.
+    """
+    result = result or {}
+    prepared = prepared or {}
+    reference = result.get("reference") or {}
+    record = CycleRecord(cycle_id)
+    plan_path = prepared.get("plan_path") or result.get("plan_path")
+    record.stage("prepare", baseline=prepared.get("baseline_root") or result.get("baseline"),
+                 sha=reference.get("sha"), plan=plan_path,
+                 provider=(result.get("proposal") or {}).get("provider"),
+                 model=(result.get("proposal") or {}).get("model"),
+                 reference_fingerprint=reference.get("fingerprint"))
+    plan = result.get("development_plan") or prepared.get("seed_plan") or {}
+    record.stage("plan", path=plan_path, tasks=len(plan.get("tasks") or []))
+    proposal = result.get("proposal") or {}
+    record.stage("evolve", changed=proposal.get("changed_files") or [],
+                 slices=proposal.get("slices"), model=proposal.get("model"))
+    integrity = result.get("integrity") or {}
+    regression = result.get("regression") or {}
+    benchmark = result.get("benchmark_comparison") or {}
+    record.stage("evaluate", integrity=integrity.get("passed"),
+                 regression=(regression.get("comparison") or {}).get("accepted"),
+                 benchmark=benchmark.get("accepted"),
+                 execution_proof=(result.get("agent_execution") or {}).get("passed"))
+    archive = result.get("archive") or {}
+    if archive:
+        record.stage("archive", archive_id=archive.get("version_id") or archive.get("id"),
+                     files=archive.get("files"), fingerprint=archive.get("fingerprint"))
+    else:
+        record.skip("archive", "candidate rejected: nothing was accepted, so nothing "
+                               "was archived")
+    restore = result.get("restore") or {}
+    if restore:
+        record.stage("verify", restored=restore.get("restored"),
+                     fingerprint=restore.get("fingerprint"))
+    else:
+        record.skip("verify", "nothing was archived, so there was nothing to restore")
+    record.verdict(result.get("accepted"), result.get("decision_reasons") or [],
+                   benchmark=benchmark, tracks=result.get("tracks"),
+                   archive=archive.get("version_id") or archive.get("id"),
+                   verify=restore or None, evidence_sha=reference.get("sha"))
+    return record

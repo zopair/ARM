@@ -144,3 +144,57 @@ class SkippedStageTest(unittest.TestCase):
         problems = inconsistencies(record.to_dict())
         self.assertIn("accepted_without_an_archive", problems)
         self.assertIn("accepted_without_a_restore_check", problems)
+
+
+class OneShotRecordTest(unittest.TestCase):
+    """A one-shot cycle must write a record a reviewer can replay, not one that stops."""
+
+    def _result(self):
+        import json
+        from pathlib import Path
+        path = Path(__file__).resolve().parents[1] / "reports" / "versions" / \
+            "ci-52960448054" / "acceptance-report.json"
+        return json.loads(path.read_text())
+
+    def test_a_real_one_shot_result_records_every_stage(self):
+        from arm.cycle_record import from_result
+        record = from_result("ci-test", self._result())
+        result = replay(record.to_dict())
+        self.assertTrue(result["complete"], result)
+        self.assertEqual(result["stages"],
+                         ["prepare", "plan", "evolve", "evaluate", "archive", "verify"])
+        self.assertEqual(result["missing"], [])
+
+    def test_the_record_carries_the_evidence_sha_of_the_version_it_judged(self):
+        from arm.cycle_record import from_result
+        record = from_result("ci-test", self._result())
+        self.assertEqual(record.data["verdict"]["evidence_sha"],
+                         "1a0a3e2c58d29c8ab650c1e8550b04dc7e81ffae")
+
+    def test_an_acceptance_without_a_restore_is_flagged_until_one_happens(self):
+        # Acceptance and restore verification are different events. A record written
+        # at acceptance time must say the restore has not happened yet rather than
+        # implying the version is already proven restorable.
+        from arm.cycle_record import from_result
+        record = from_result("ci-test", self._result())
+        self.assertIn("accepted_without_a_restore_check", inconsistencies(record.to_dict()))
+
+    def test_a_restore_in_the_result_clears_the_flag(self):
+        from arm.cycle_record import from_result
+        result = self._result()
+        result["restore"] = {"restored": True, "fingerprint": {"sha256": "x"}}
+        record = from_result("ci-test-restored", result)
+        self.assertNotIn("accepted_without_a_restore_check", inconsistencies(record.to_dict()))
+        self.assertTrue(replay(record.to_dict())["complete"])
+
+    def test_a_rejected_one_shot_result_records_the_skips_with_reasons(self):
+        from arm.cycle_record import from_result
+        result = self._result()
+        result["accepted"] = False
+        result["decision_reasons"] = ["no_measurable_improvement"]
+        result["archive"] = None
+        record = from_result("ci-test-rejected", result)
+        replayed = replay(record.to_dict())
+        self.assertTrue(replayed["complete"])
+        self.assertEqual([item["stage"] for item in replayed["skipped"]], ["archive", "verify"])
+        self.assertTrue(all(item["reason"] for item in replayed["skipped"]))

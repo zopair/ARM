@@ -1,0 +1,53 @@
+{
+  "decision": {
+    "accepted": true,
+    "agent_execution_passed": true,
+    "benchmark": {
+      "accepted": true,
+      "reasons": []
+    },
+    "integrity_passed": true,
+    "reasons": [],
+    "regression_accepted": true,
+    "tracks": {
+      "accepted": true,
+      "reasons": []
+    }
+  },
+  "files": {
+    "arm/agent_tools/parallel_gates.py": {
+      "bytes": 4707,
+      "sha256": "468e62a0dbabc798f8cea34d0d41bd75051e6a2526399f5b72473f0a12f2b005"
+    },
+    "arm/run_state.py": {
+      "bytes": 15094,
+      "sha256": "2c0cf2c16c5ef201f1038d6a3e0c0b00d5b1b0f919657ebb69811c9b0a08a32f"
+    },
+    "tests/test_parallel_gates.py": {
+      "bytes": 8802,
+      "sha256": "97e17be8293fd05c6e0d4b87f9f87c0d2477ff16758fd353fdb5d67ee33d11a5"
+    }
+  },
+  "kind": "accepted-version",
+  "origin": {
+    "archive_in_runner": "ci-52960448054",
+    "artifact_id": "18327734804",
+    "artifact_name": "self-development-cycle-52960448054",
+    "completed_at": "2026-12-31T12:06:36Z",
+    "evidence_sha": "1a0a3e2c58d29c8ab650c1e8550b04dc7e81ffae",
+    "job_id": "163971749810",
+    "model": "opencode/deepseek-v4.1-flash-free",
+    "provider": "opencode",
+    "reference_fingerprint": {
+      "files": 65,
+      "sha256": "be8c7ac73c6ec056f42870644acfa3ef597cbf09b573341cd86c9f0dbc0e2b36"
+    },
+    "reference_sha": "1a0a3e2c58d29c8ab650c1e8550b04dc7e81ffae",
+    "run_id": "52960448054"
+  },
+  "restore": {
+    "note": "filled by restore-verification.json",
+    "verified": false
+  },
+  "version_id": "ci-52960448054"
+}

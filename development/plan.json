@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "objective": "Autonomously improve ARM through evidence-led planning, structural refactoring, tool creation, and verified execution.",
+  "goal": "Remove the high_fan_out coupling defect in arm.providers.registry_provider by splitting its rotation-call runtime and tool-request contract into focused modules, verified by a reusable local coupling-audit tool and regression tests.",
+  "baseline": {
+    "tasks_passed": 2,
+    "tasks_total": 2,
+    "architecture_penalty": 3,
+    "median_duration_ms": 540.0,
+    "architecture_findings": [
+      "high_fan_out:arm.cli",
+      "high_fan_out:arm.providers.registry_provider",
+      "high_fan_out:arm.self_development"
+    ]
+  },
+  "tasks": [
+    {
+      "id": "ARCH-001",
+      "title": "Resolve high_fan_out in arm.cli",
+      "rationale": "arm.cli imports 13 internal modules, but arm/cli.py is listed in PROTECTED_FILES in arm/self_development.py and the task forbids modifying the CLI.",
+      "priority": "medium",
+      "dependencies": [],
+      "status": "cancelled",
+      "acceptance_criteria": [
+        "Do not modify integrity-protected arm/cli.py.",
+        "Record why this finding cannot be addressed by the worker."
+      ],
+      "evidence": [
+        "Cancelled: arm/cli.py is integrity-protected (listed in PROTECTED_FILES in arm/self_development.py) and the task explicitly forbids CLI changes; owner-level refactor is required."
+      ]
+    },
+    {
+      "id": "CAP-001",
+      "title": "Build local provider dependency audit tool",
+      "rationale": "architecture_check compares whole-tree findings but does not show a module's direct collaborators or enforce a per-module coupling budget on newly extracted modules.",
+      "priority": "high",
+      "dependencies": [],
+      "status": "completed",
+      "acceptance_criteria": [
+        "Create arm/agent_tools/provider_dependency_audit.py using the existing offline architecture inspector.",
+        "Tool reports per-module internal imports, flags modules over a configurable budget, reports missing modules as violations, and compares candidate findings against a baseline.",
+        "CLI exits 1 on a coupling violation or introduced architecture finding and 0 when clean.",
+        "Add a new test file that imports the tool and exercises both failure and recovery paths."
+      ],
+      "evidence": [
+        "arm/agent_tools/provider_dependency_audit.py",
+        "tests/test_provider_dependency_audit.py"
+      ]
+    },
+    {
+      "id": "ARCH-002",
+      "title": "Resolve high_fan_out in arm.providers.registry_provider",
+      "rationale": "registry_provider has 6 direct internal imports because one module owns the provider interface, rotation execution, prompt construction, answer parsing, and ledger snapshot; arm/providers/registry_provider.py is not integrity-protected.",
+      "priority": "high",
+      "dependencies": [
+        "CAP-001"
+      ],
+      "status": "completed",
+      "acceptance_criteria": [
+        "Extract rotation execution and ledger snapshot into arm/providers/rotation_call.py with at most 3 internal imports.",
+        "Extract prompt construction, answer parsing, and BuildResult creation into arm/providers/tool_requests.py with at most 3 internal imports.",
+        "arm.providers.registry_provider keeps its public RegistryProvider, build_repair_prompt_for, and ledger_snapshot API while importing at most 3 internal modules.",
+        "Remove high_fan_out:arm.providers.registry_provider from the candidate architecture report without introducing any new architecture finding.",
+        "Add regression tests for rotation failure recovery, tool-request parsing failures, model routing, bookkeeping delegation, and the architecture finding removal.",
+        "Preserve all existing regression tests."
+      ],
+      "evidence": [
+        "arm/providers/registry_provider.py",
+        "arm/providers/rotation_call.py",
+        "arm/providers/tool_requests.py",
+        "arm/agent_tools/provider_dependency_audit.py",
+        "tests/test_provider_dependency_audit.py",
+        "tests/test_registry_provider_split.py"
+      ]
+    },
+    {
+      "id": "ARCH-003",
+      "title": "Resolve high_fan_out in arm.self_development",
+      "rationale": "arm.self_development imports 4 internal modules, but arm/self_development.py is listed in PROTECTED_FILES and the task forbids modifying the self-development provider.",
+      "priority": "medium",
+      "dependencies": [],
+      "status": "cancelled",
+      "acceptance_criteria": [
+        "Do not modify integrity-protected arm/self_development.py.",
+        "Record why this finding cannot be addressed by the worker."
+      ],
+      "evidence": [
+        "Cancelled: arm/self_development.py is integrity-protected (listed in PROTECTED_FILES in arm/self_development.py) and the task forbids self-development provider changes; owner-level refactor is required."
+      ]
+    }
+  ],
+  "agent_instructions": [
+    "This list is evidence, not an assignment: keep what the evidence supports,",
+    "rewrite it in your own words, split it, reorder it, or replace it.",
+    "You decide which defect to fix and which tools you need; no task order is imposed.",
+    "A structural change is only accepted when a named finding disappears from the",
+    "candidate's architecture report, no new finding appears, and the operational",
+    "import probe shows the defect is really gone, not just moved in the graph.",
+    "Keep dependencies acyclic and acceptance criteria objectively verifiable.",
+    "Do not mark tasks complete without test or benchmark evidence."
+  ]
+}

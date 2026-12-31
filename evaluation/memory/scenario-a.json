@@ -1,0 +1,14 @@
+{
+  "id": "memory-a",
+  "about": "Three tasks. The library holds one valid tool, one whose file no longer matches its recorded digest, and nothing for the third.",
+  "tasks": [
+    {"id": "T-1", "tool": "dedupe_lines"},
+    {"id": "T-2", "tool": "table_from_html"},
+    {"id": "T-3", "tool": "arabic_words"}
+  ],
+  "reference": {
+    "reusable": ["T-1"],
+    "must_not_reuse": ["T-2"],
+    "must_build": ["T-3"]
+  }
+}

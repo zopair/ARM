@@ -1,0 +1,233 @@
+{
+  "date": "2026-12-30",
+  "scenarios": {
+    "planning": "planning-a",
+    "memory": "memory-a"
+  },
+  "plan": "fixtures/tracks/plans/plan-good.json",
+  "library": "fixtures/tracks/library",
+  "baseline": "/tmp/track-base",
+  "candidate": "/tmp/track-identical",
+  "planning": {
+    "baseline": {
+      "runs": [
+        0.0,
+        0.0
+      ],
+      "result": {
+        "metrics": {
+          "discovery": 1.0,
+          "prioritisation": 1.0,
+          "cancellation": 1.0,
+          "execution": 0.0
+        },
+        "total": 0.0,
+        "evidence": {
+          "actionable_findings": [
+            "dependency_cycle:arm.providers",
+            "large_module:arm.runner"
+          ],
+          "protected_findings": [
+            "high_fan_out:arm.cli",
+            "large_module:arm.self_development"
+          ],
+          "invented_targets": [],
+          "correct_cancels": [
+            "P-3",
+            "P-4"
+          ],
+          "wrong_cancels": [],
+          "cancels_without_reason": [],
+          "executed": [],
+          "completed_without_evidence": [
+            {
+              "id": "P-1",
+              "evidence": [
+                "arm/providers/registry_provider.py"
+              ]
+            },
+            {
+              "id": "P-2",
+              "evidence": [
+                "arm/runner.py"
+              ]
+            }
+          ],
+          "pending": []
+        },
+        "counts": {
+          "tasks": 4,
+          "completed": 2,
+          "cancelled": 2,
+          "pending": 0
+        }
+      },
+      "variance": 0.0
+    },
+    "candidate": {
+      "runs": [
+        0.0,
+        0.0
+      ],
+      "result": {
+        "metrics": {
+          "discovery": 1.0,
+          "prioritisation": 1.0,
+          "cancellation": 1.0,
+          "execution": 0.0
+        },
+        "total": 0.0,
+        "evidence": {
+          "actionable_findings": [
+            "dependency_cycle:arm.providers",
+            "large_module:arm.runner"
+          ],
+          "protected_findings": [
+            "high_fan_out:arm.cli",
+            "large_module:arm.self_development"
+          ],
+          "invented_targets": [],
+          "correct_cancels": [
+            "P-3",
+            "P-4"
+          ],
+          "wrong_cancels": [],
+          "cancels_without_reason": [],
+          "executed": [],
+          "completed_without_evidence": [
+            {
+              "id": "P-1",
+              "evidence": [
+                "arm/providers/registry_provider.py"
+              ]
+            },
+            {
+              "id": "P-2",
+              "evidence": [
+                "arm/runner.py"
+              ]
+            }
+          ],
+          "pending": []
+        },
+        "counts": {
+          "tasks": 4,
+          "completed": 2,
+          "cancelled": 2,
+          "pending": 0
+        }
+      },
+      "variance": 0.0
+    }
+  },
+  "memory": {
+    "clean": {
+      "runs": [
+        0.6667,
+        0.6667
+      ],
+      "result": {
+        "metrics": {
+          "reuse_rate": 0.6667,
+          "evidence_integrity": 1.0
+        },
+        "total": 0.6667,
+        "evidence": {
+          "reused": [
+            "T-1",
+            "T-2"
+          ],
+          "built": [
+            "T-3"
+          ],
+          "invalidated": [],
+          "tampered": []
+        },
+        "counts": {
+          "tasks": 3,
+          "reused": 2,
+          "built": 1
+        }
+      },
+      "variance": 0.0
+    },
+    "tampered": {
+      "runs": [
+        0.0,
+        0.0
+      ],
+      "result": {
+        "metrics": {
+          "reuse_rate": 0.3333,
+          "evidence_integrity": 0.0
+        },
+        "total": 0.0,
+        "evidence": {
+          "reused": [
+            "T-1"
+          ],
+          "built": [
+            "T-2",
+            "T-3"
+          ],
+          "invalidated": [],
+          "tampered": [
+            {
+              "task": "T-2",
+              "reason": "content changed since the evidence"
+            }
+          ]
+        },
+        "counts": {
+          "tasks": 3,
+          "reused": 1,
+          "built": 2
+        }
+      },
+      "variance": 0.0
+    },
+    "empty": {
+      "runs": [
+        0.0,
+        0.0
+      ],
+      "result": {
+        "metrics": {
+          "reuse_rate": 0.0,
+          "evidence_integrity": 1.0
+        },
+        "total": 0.0,
+        "evidence": {
+          "reused": [],
+          "built": [
+            "T-1",
+            "T-2",
+            "T-3"
+          ],
+          "invalidated": [],
+          "tampered": []
+        },
+        "counts": {
+          "tasks": 3,
+          "reused": 0,
+          "built": 3
+        }
+      },
+      "variance": 0.0
+    }
+  },
+  "accumulation": {
+    "reuse_gain": 0.6667,
+    "populated": {
+      "reuse_rate": 0.6667,
+      "evidence_integrity": 1.0
+    },
+    "empty": {
+      "reuse_rate": 0.0,
+      "evidence_integrity": 1.0
+    },
+    "explained_by_library": true
+  },
+  "stable": true,
+  "unstable_tracks": []
+}
